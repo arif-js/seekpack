@@ -1,6 +1,6 @@
 # seekpack
 
-A local search engine for AI agents. One MCP tool call searches the web, docs, code and package registries, reads the pages, ranks the passages and hands back an **evidence pack**: the best quotes, with citations, trimmed to the token budget you ask for. Bigger questions go to `research`, which splits them into sub questions and returns one merged pack, and `crawl` reads a whole docs site.
+A local search engine for AI agents. One MCP tool call searches the web, docs, code, package registries and your own folders, reads the pages, ranks the passages and hands back an **evidence pack**: the best quotes, with citations, trimmed to the token budget you ask for. Bigger questions go to `research`, which splits them into sub questions and returns one merged pack, `crawl` reads a whole docs site, `verify` checks a claim against sources, and `watch` tells you what changed on a page.
 
 Runs on your machine. No server, no account, no paid API needed. MIT licensed.
 
@@ -14,6 +14,10 @@ Agents waste most of their context on search. A typical loop is search, open fiv
 
 - **Evidence packs.** Passages from real pages, ranked against your question, packed into `budget_tokens`. Citation numbers like `[2]` and stable passage ids like `k3x9a2.4`.
 - **Research in one call.** `research` breaks a question into sub questions (with your own model through MCP sampling when the client supports it, otherwise with built in rules), searches them in parallel and returns one pack with shared citation numbers. Ask it to `synthesize` and your model writes a short cited summary on top.
+- **Check claims.** `verify` searches for a statement, sorts the passages into those that support it, contradict it or only relate to it, and gives a verdict (supported, contradicted, disputed, not enough evidence) with the quotes. Numbers and negation are compared by rules, or by your own model through MCP sampling.
+- **Your own files.** Point `localPaths` at folders of notes, docs, PDFs or code and the `local` source searches them next to the web, with the same ranking and citations. Only changed files are read again.
+- **Watch pages.** `watch` saves a snapshot of a page's passages; the next call returns only the passages that were added or removed. Use `focus` to watch one topic on a busy page.
+- **Follow up rounds.** When a research sub question comes back thin, `research` rephrases it and searches again (`max_rounds`), then lists the gaps it could not fill and the figures that differ between sources.
 - **Crawl docs sites.** `crawl` finds a site's pages from `llms.txt`, then `sitemap.xml`, then links, stays inside the starting folder, and either ranks every page against your query or returns a table of contents.
 - **Package registries.** The `packages` source searches npm, PyPI and crates.io, and package pages come back as clean facts (version, license, runtime, dependencies, repo) followed by the README.
 - **Markdown first.** When a site publishes `llms.txt`, seekpack fetches the `.md` copy of each page instead of the HTML.
@@ -54,6 +58,14 @@ Claude Code:
 claude mcp add seekpack -- npx -y seekpack
 ```
 
+Codex:
+
+```
+seekpack init codex --write
+```
+
+That adds a `[mcp_servers.seekpack]` block to `~/.codex/config.toml`.
+
 Claude Desktop, Cursor or VS Code:
 
 ```
@@ -66,9 +78,11 @@ seekpack init cursor --write
 
 | Tool | What it does |
 | --- | --- |
-| `search` | Question in, evidence pack out. Options: `budget_tokens`, `mode` (quick, balanced, deep), `sources` (web, news, code, docs, papers, qa, wiki, packages), `include_domains`, `exclude_domains`, `time_range`, `after`, `before`, `lang`, `region`, `max_sources`, `session_id`, `fetch: false` for snippets only, `offline` for cache only, `profile`, `format` (markdown or json). |
+| `search` | Question in, evidence pack out. Options: `budget_tokens`, `mode` (quick, balanced, deep), `sources` (web, news, code, docs, papers, qa, wiki, packages, local), `include_domains`, `exclude_domains`, `time_range`, `after`, `before`, `lang`, `region`, `max_sources`, `session_id`, `fetch: false` for snippets only, `offline` for cache only, `profile`, `format` (markdown or json). |
 | `fetch` | Read one URL as passages. `focus` returns only the passages about a topic, `section` picks a heading, `offset` pages through long documents. |
-| `research` | A bigger question in, one merged pack out. Options: `sub_questions` to set the plan yourself, `depth` (standard or deep), `budget_tokens` up to 32000, `sources`, `domains`, `time_range`, `synthesize`, `format`. |
+| `research` | A bigger question in, one merged pack out. Options: `sub_questions` to set the plan yourself, `depth` (standard or deep), `max_rounds` (1 to 3) for follow up searches, `budget_tokens` up to 32000, `sources`, `domains`, `time_range`, `synthesize`, `session_id`, `format`. |
+| `verify` | A claim in, a verdict out, with the supporting and contradicting quotes. Options: `budget_tokens`, `sources`, `include_domains`, `exclude_domains`, `time_range`, `mode`. |
+| `watch` | Snapshot a page, then report what changed. Options: `url` (leave out to recheck every watched page), `action` (check, list, remove), `focus`, `budget_tokens`. |
 | `crawl` | Read a docs site. Options: `url`, `query` to rank pages against, `max_pages` (up to 100), `same_path: false` to leave the starting folder, `budget_tokens`, `format`. |
 | `expand` | More text around a passage id, or the start of a source by its id. Served from the cache. |
 | `status` | Which backends are on, why the others are off, ranking mode, cache size. |
@@ -82,7 +96,14 @@ seekpack search "rust borrow checker two phase borrows" -s code,qa -m deep
 seekpack fetch https://arxiv.org/abs/1706.03762 --focus "positional encoding"
 seekpack research "compare SQLite and DuckDB for analytics" --deep
 seekpack research "lib retry behaviour" --sub "retry backoff;retry limits"
+seekpack research "postgres connection pooling options" --rounds 2
 seekpack crawl https://docs.example.com/guide/ --query "authentication" --pages 30
+seekpack verify "Node 22 ships a built in SQLite module"
+seekpack watch https://nodejs.org/en/about/previous-releases --focus "LTS"
+seekpack watch
+seekpack index ~/notes ~/work/docs
+seekpack search "how do we roll back the api" -s local,web
+seekpack openapi
 seekpack bench
 seekpack expand k3x9a2.4
 seekpack status
@@ -90,7 +111,7 @@ seekpack doctor
 seekpack serve --port 8790
 ```
 
-`serve` exposes MCP over HTTP at `/mcp` and a JSON API at `/api/search`, `/api/fetch`, `/api/expand`, `/api/research`, `/api/crawl` and `/api/status`, bound to 127.0.0.1. Set `SEEKPACK_TOKEN` to require a bearer token.
+`serve` exposes MCP over HTTP at `/mcp` and a JSON API at `/api/search`, `/api/fetch`, `/api/expand`, `/api/research`, `/api/verify`, `/api/crawl`, `/api/watch`, `/api/index` and `/api/status`, bound to 127.0.0.1. Set `SEEKPACK_TOKEN` to require a bearer token. The OpenAPI 3.1 spec is at `/openapi.json` (also `seekpack openapi`), so tools that import OpenAPI, like custom GPT actions or agent frameworks, can call seekpack directly. `/api/index` only refreshes the folders in your config; the API cannot index other paths.
 
 `bench` runs ten built in questions with known answers and prints recall, tokens used and latency, so you can compare backends and settings. Pass a JSON file of `{ "query", "expect": [...] }` cases to use your own.
 
@@ -109,6 +130,8 @@ Environment variables, or the same keys in `~/.seekpack/config.json`:
 | `SEEKPACK_PROFILE` | default, dev, research, news, or your own. |
 | `SEEKPACK_DISABLE` | Backends to turn off, comma separated. |
 | `SEEKPACK_BROWSER` | auto (use Playwright when installed) or off. |
+| `SEEKPACK_LOCAL_PATHS` | Folders for the `local` source, separated by commas. They are indexed at most once a minute, when a search asks for `local`. |
+| `SEEKPACK_LOCAL_CODE` | Set to 1 to also index source code files in those folders. |
 | `SEEKPACK_HOME` | Where the cache and models live (`~/.seekpack`). |
 
 Profiles in `config.json` boost or block domains and set default sources:
@@ -129,6 +152,22 @@ docker run -d -p 8888:8080 searxng/searxng
 export SEEKPACK_SEARXNG_URL=http://localhost:8888
 ```
 
+## Docker
+
+`docker-compose.yml` runs seekpack together with its own SearXNG, so web search needs no keys and never falls back to DuckDuckGo:
+
+```
+SEEKPACK_TOKEN=pick-a-long-random-token docker compose up -d
+```
+
+Before the first start, change `secret_key` in `docker/searxng/settings.yml`. seekpack then listens on `http://127.0.0.1:8790`: MCP at `/mcp`, the JSON API at `/api/*` and the spec at `/openapi.json`. The cache lives in the `seekpack-data` volume. To search your own folders from the container, mount them and set `SEEKPACK_LOCAL_PATHS` to the paths inside it.
+
+Agents connect over HTTP, for example in Claude Code:
+
+```
+claude mcp add --transport http seekpack http://127.0.0.1:8790/mcp --header "Authorization: Bearer pick-a-long-random-token"
+```
+
 ## Library
 
 ```ts
@@ -147,8 +186,10 @@ from seekpack import Seekpack
 
 with Seekpack.spawn() as sp:
     print(sp.search_markdown("what changed in TypeScript 5.8", budget_tokens=1500))
-    pack = sp.research("compare SQLite and DuckDB for analytics")
-    print(pack["sources"])
+    pack = sp.research("compare SQLite and DuckDB for analytics", max_rounds=2)
+    print(pack["sources"], pack["gaps"])
+    print(sp.verify("Python 3.13 removed the GIL by default")["verdict"])
+    print(sp.watch("https://docs.python.org/3/whatsnew/index.html"))
 ```
 
 ## How a search runs

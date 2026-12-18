@@ -5,7 +5,8 @@ import { parseArgs } from "node:util";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { Seekpack, type SearchParams } from "./engine.js";
 import { bench, type BenchCase } from "./bench.js";
-import { serve } from "./http-server.js";
+import { indexSummary, serve } from "./http-server.js";
+import { openApiSpec } from "./openapi.js";
 import { createMcpServer, VERSION } from "./mcp.js";
 import type { Mode, SourceKind, TimeRange } from "./types.js";
 
@@ -18,17 +19,21 @@ Usage
   seekpack fetch <url>          read one page as passages
   seekpack expand <id>          more text around a passage id
   seekpack research <question>  split into sub-questions, search each, one cited report
+  seekpack verify <claim>       check a claim: supports, contradicts, verdict
   seekpack crawl <url>          read a docs site (add --query to search across it)
+  seekpack watch [url]          snapshot a page, later show what changed (no url: recheck all)
+  seekpack index [folders...]   index your own files for the "local" source
+  seekpack openapi              print the OpenAPI spec of the serve JSON API
   seekpack bench [cases.json]   measure answer recall, tokens and speed
   seekpack status               backends, ranking and cache
   seekpack doctor               check that search and fetch work from this machine
-  seekpack init <client>        print setup for claude-code, claude-desktop, cursor, vscode
+  seekpack init <client>        print setup for claude-code, claude-desktop, cursor, vscode, codex
                                 add --write to update that client's config file
 
 Search options
   -b, --budget <tokens>   token budget (default 2000)
   -m, --mode <mode>       quick | balanced | deep
-  -s, --sources <list>    web,news,code,docs,papers,qa,wiki
+  -s, --sources <list>    web,news,code,docs,papers,qa,wiki,packages,local
   --include <domains>     comma separated
   --exclude <domains>     comma separated
   --time <range>          day | week | month | year
@@ -48,10 +53,21 @@ Research and crawl options
   --query <text>          what to look for while crawling
   --pages <n>             most pages to crawl (default 20)
   --whole-site            crawl beyond the start folder
+  --rounds <n>            follow up research rounds for thin sub-questions (1 to 3)
+
+Watch and index options
+  --focus <text>          only watch passages about this topic
+  --list                  list watched pages
+  --remove                stop watching the url
+  --code                  also index source code files
+
+Serve options
+  -p, --port <n>  --host <address>   (set SEEKPACK_TOKEN before binding beyond localhost)
 
 Environment
   SEEKPACK_SEARXNG_URL, BRAVE_API_KEY, TAVILY_API_KEY, EXA_API_KEY, GITHUB_TOKEN,
-  SEEKPACK_HOME, SEEKPACK_BUDGET, SEEKPACK_MODE, SEEKPACK_RERANK, SEEKPACK_PROFILE, SEEKPACK_TOKEN
+  SEEKPACK_HOME, SEEKPACK_BUDGET, SEEKPACK_MODE, SEEKPACK_RERANK, SEEKPACK_PROFILE, SEEKPACK_TOKEN,
+  SEEKPACK_BROWSER, SEEKPACK_LOCAL_PATHS, SEEKPACK_LOCAL_CODE
 `;
 
 const list = (s?: string) => (s ? s.split(",").map((x) => x.trim()).filter(Boolean) : undefined);
@@ -86,6 +102,10 @@ async function main(): Promise<void> {
       query: { type: "string" },
       pages: { type: "string" },
       "whole-site": { type: "boolean" },
+      rounds: { type: "string" },
+      list: { type: "boolean" },
+      remove: { type: "boolean" },
+      code: { type: "boolean" },
       help: { type: "boolean", short: "h" },
       version: { type: "boolean", short: "v" },
     },
@@ -107,8 +127,12 @@ async function main(): Promise<void> {
     }
     case "serve": {
       const sp = new Seekpack();
-      const { url } = await serve(sp, { port: values.port ? Number(values.port) : undefined, host: values.host });
-      process.stderr.write(`seekpack listening on ${url} (MCP at ${url}/mcp, API at ${url}/api/search)\n`);
+      const host = values.host;
+      if (host && !/^(127\.0\.0\.1|localhost|::1)$/.test(host) && !process.env.SEEKPACK_TOKEN) {
+        process.stderr.write(`Warning: listening on ${host} without SEEKPACK_TOKEN lets anyone who can reach this port use the server.\n`);
+      }
+      const { url } = await serve(sp, { port: values.port ? Number(values.port) : undefined, host });
+      process.stderr.write(`seekpack listening on ${url} (MCP at ${url}/mcp, API at ${url}/api/*, spec at ${url}/openapi.json)\n`);
       return;
     }
     case "search": {
@@ -150,8 +174,37 @@ async function main(): Promise<void> {
         depth: values.deep ? "deep" : "standard",
         budget_tokens: budget,
         sources: list(values.sources) as SourceKind[] | undefined,
+        max_rounds: values.rounds ? Number(values.rounds) : undefined,
+        session_id: values.session,
       }));
     }
+    case "verify": {
+      const claim = rest.join(" ").trim();
+      if (!claim) throw new Error("give a claim, for example: seekpack verify \"PostgreSQL listens on port 5432 by default\"");
+      return out(await new Seekpack().verify({
+        claim,
+        budget_tokens: budget,
+        mode: values.mode as Mode | undefined,
+        sources: list(values.sources) as SourceKind[] | undefined,
+        include_domains: list(values.include),
+        exclude_domains: list(values.exclude),
+      }));
+    }
+    case "watch": {
+      const action = values.list ? "list" : values.remove ? "remove" : "check";
+      return out(await new Seekpack().watch({ url: rest[0], action, focus: values.focus, budget_tokens: budget }));
+    }
+    case "index": {
+      const sp = new Seekpack(values.code ? { localCode: true } : {});
+      const r = await sp.indexLocal(rest.length ? { paths: rest } : { force: true });
+      if (!r) throw new Error("give one or more folders, or set localPaths in config (or SEEKPACK_LOCAL_PATHS)");
+      if (values.json) return out({ markdown: "", data: r });
+      process.stdout.write(indexSummary(r) + "\n");
+      if (rest.length && !sp.cfg.localPaths.length) process.stdout.write("Search them with -s local. To refresh them on every search, add the folders to localPaths in config or SEEKPACK_LOCAL_PATHS.\n");
+      return;
+    }
+    case "openapi":
+      return void process.stdout.write(JSON.stringify(openApiSpec(), null, 2) + "\n");
     case "crawl": {
       if (!rest[0]) throw new Error("give a start URL");
       return out(await new Seekpack().crawl({ url: rest[0], query: values.query, max_pages: values.pages ? Number(values.pages) : undefined, same_path: values["whole-site"] ? false : undefined, budget_tokens: budget }));
@@ -217,18 +270,29 @@ function init(client: string | undefined, write: boolean): void {
     cursor: { path: join(homedir(), ".cursor/mcp.json"), key: "mcpServers" },
     vscode: { path: join(process.cwd(), ".vscode/mcp.json"), key: "servers", extra: { type: "stdio" } },
   };
+  if (client === "codex") {
+    const path = join(homedir(), ".codex/config.toml");
+    const block = `[mcp_servers.seekpack]\ncommand = "npx"\nargs = ["-y", "seekpack"]\n`;
+    if (!write) return void process.stdout.write(`Add this to ${path}:\n\n${block}`);
+    const current = existsSync(path) ? readFileSync(path, "utf8") : "";
+    if (/^\[mcp_servers\.seekpack\]/m.test(current)) return void process.stdout.write(`${path} already has seekpack.\n`);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, (current && !current.endsWith("\n") ? current + "\n" : current) + (current ? "\n" : "") + block);
+    return void process.stdout.write(`Added seekpack to ${path}. Restart Codex to load it.\n`);
+  }
   if (client === "claude-code" || !client) {
     process.stdout.write("Claude Code:\n  claude mcp add seekpack -- npx -y seekpack\n\n");
     if (!client) {
       for (const [name, t] of Object.entries(targets)) {
         process.stdout.write(`${name} (${t.path}):\n${JSON.stringify({ [t.key]: { seekpack: { ...t.extra, ...entry } } }, null, 2)}\n\n`);
       }
+      process.stdout.write(`codex (~/.codex/config.toml):\n[mcp_servers.seekpack]\ncommand = "npx"\nargs = ["-y", "seekpack"]\n\n`);
       process.stdout.write("Run seekpack init <client> --write to add it to that file.\n");
     }
     return;
   }
   const t = targets[client];
-  if (!t) throw new Error(`unknown client "${client}". Choose claude-code, claude-desktop, cursor or vscode`);
+  if (!t) throw new Error(`unknown client "${client}". Choose claude-code, claude-desktop, cursor, vscode or codex`);
   const snippet = { [t.key]: { seekpack: { ...t.extra, ...entry } } };
   if (!write) {
     process.stdout.write(`Add this to ${t.path}:\n${JSON.stringify(snippet, null, 2)}\n`);

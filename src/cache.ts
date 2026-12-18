@@ -9,7 +9,14 @@ export interface Cache {
   putSearch(key: string, data: unknown): void;
   seen(session: string): Set<string>;
   markSeen(session: string, passageIds: string[]): void;
-  searchPages(query: string, limit: number): PageDoc[];
+  /** Full text search over cached pages. `scope` "local" keeps only indexed files, "web" leaves them out. */
+  searchPages(query: string, limit: number, scope?: "local" | "web" | "all"): PageDoc[];
+  deletePage(id: string): void;
+  /** Small key value store for watches and the local file index. */
+  kvGet<T>(key: string): T | undefined;
+  kvPut(key: string, value: unknown): void;
+  kvDelete(key: string): void;
+  kvList<T>(prefix: string): Array<{ key: string; value: T }>;
   stats(): { pages: number; searches: number; path: string };
   clear(): void;
 }
@@ -42,6 +49,7 @@ export async function openCache(home: string): Promise<Cache> {
     );
     CREATE TABLE IF NOT EXISTS searches (key TEXT PRIMARY KEY, created INTEGER, data TEXT);
     CREATE TABLE IF NOT EXISTS seen (session TEXT, passage TEXT, created INTEGER, PRIMARY KEY (session, passage));
+    CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT);
   `);
   let fts = true;
   try {
@@ -61,6 +69,13 @@ export async function openCache(home: string): Promise<Cache> {
   const putSearch = db.prepare("INSERT OR REPLACE INTO searches VALUES (?,?,?)");
   const getSeen = db.prepare("SELECT passage FROM seen WHERE session = ?");
   const putSeen = db.prepare("INSERT OR IGNORE INTO seen VALUES (?,?,?)");
+  const delPage = db.prepare("DELETE FROM pages WHERE id = ?");
+  const kvGet = db.prepare("SELECT value FROM kv WHERE key = ?");
+  const kvPut = db.prepare("INSERT OR REPLACE INTO kv VALUES (?,?)");
+  const kvDel = db.prepare("DELETE FROM kv WHERE key = ?");
+  const kvList = db.prepare("SELECT key, value FROM kv WHERE key >= ? AND key < ? ORDER BY key");
+  const scopeSql = (scope: string | undefined, col: string) =>
+    scope === "local" ? ` AND ${col} LIKE 'file:%'` : scope === "web" ? ` AND ${col} NOT LIKE 'file:%'` : "";
   db.exec(`DELETE FROM seen WHERE created < ${now() - 7 * 86400}`);
   return {
     getPage: (id) => {
@@ -88,24 +103,40 @@ export async function openCache(home: string): Promise<Cache> {
       const t = now();
       for (const id of ids) putSeen.run(session, id, t);
     },
-    searchPages: (query, limit) => {
+    searchPages: (query, limit, scope = "all") => {
       const terms = query.match(/[\p{L}\p{N}]{2,}/gu) ?? [];
       if (!terms.length) return [];
       if (fts) {
         const match = terms.map((t) => `"${t.replace(/"/g, "")}"`).join(" OR ");
-        const rows = db.prepare(`SELECT p.* FROM pages_fts f JOIN pages p ON p.id = f.id WHERE pages_fts MATCH ? ORDER BY bm25(pages_fts) LIMIT ?`).all(match, limit);
+        const rows = db.prepare(`SELECT p.* FROM pages_fts f JOIN pages p ON p.id = f.id WHERE pages_fts MATCH ?${scopeSql(scope, "p.url")} ORDER BY bm25(pages_fts) LIMIT ?`).all(match, limit);
         return rows.map(row2page);
       }
-      const like = db.prepare(`SELECT * FROM pages WHERE markdown LIKE ? LIMIT ?`);
+      const like = db.prepare(`SELECT * FROM pages WHERE markdown LIKE ?${scopeSql(scope, "url")} LIMIT ?`);
       return like.all(`%${terms[0]}%`, limit).map(row2page);
     },
+    deletePage: (id) => {
+      delPage.run(id);
+      delFts?.run(id);
+    },
+    kvGet: <T>(key: string) => {
+      const r: any = kvGet.get(key);
+      return r ? (JSON.parse(r.value) as T) : undefined;
+    },
+    kvPut: (key, value) => {
+      kvPut.run(key, JSON.stringify(value));
+    },
+    kvDelete: (key) => {
+      kvDel.run(key);
+    },
+    kvList: <T>(prefix: string) =>
+      (kvList.all(prefix, prefix + "\uffff") as any[]).map((r) => ({ key: r.key as string, value: JSON.parse(r.value) as T })),
     stats: () => ({
       pages: Number((db.prepare("SELECT count(*) AS n FROM pages").get() as any).n),
       searches: Number((db.prepare("SELECT count(*) AS n FROM searches").get() as any).n),
       path,
     }),
     clear: () => {
-      db.exec("DELETE FROM pages; DELETE FROM searches; DELETE FROM seen;" + (fts ? " DELETE FROM pages_fts;" : ""));
+      db.exec("DELETE FROM pages; DELETE FROM searches; DELETE FROM seen; DELETE FROM kv;" + (fts ? " DELETE FROM pages_fts;" : ""));
     },
   };
 }
@@ -114,6 +145,7 @@ export class MemoryCache implements Cache {
   private pages = new Map<string, { p: PageDoc; t: number }>();
   private searches = new Map<string, { d: unknown; t: number }>();
   private sessions = new Map<string, Set<string>>();
+  private kv = new Map<string, string>();
   getPage(id: string) {
     return this.pages.get(id)?.p;
   }
@@ -139,9 +171,37 @@ export class MemoryCache implements Cache {
     ids.forEach((i) => set.add(i));
     this.sessions.set(s, set);
   }
-  searchPages(query: string, limit: number) {
+  searchPages(query: string, limit: number, scope: "local" | "web" | "all" = "all") {
     const terms = (query.toLowerCase().match(/[\p{L}\p{N}]{2,}/gu) ?? []);
-    return [...this.pages.values()].map((e) => e.p).filter((p) => terms.some((t) => p.markdown.toLowerCase().includes(t))).slice(0, limit);
+    const inScope = (p: PageDoc) => (scope === "all" ? true : scope === "local" ? p.url.startsWith("file:") : !p.url.startsWith("file:"));
+    const count = (p: PageDoc) => {
+      const text = `${p.title}\n${p.markdown}`.toLowerCase();
+      return terms.reduce((n, t) => n + (text.includes(t) ? 1 : 0), 0);
+    };
+    return [...this.pages.values()]
+      .map((e) => e.p)
+      .filter((p) => inScope(p))
+      .map((p) => ({ p, n: count(p) }))
+      .filter((x) => x.n > 0)
+      .sort((a, b) => b.n - a.n)
+      .slice(0, limit)
+      .map((x) => x.p);
+  }
+  deletePage(id: string) {
+    this.pages.delete(id);
+  }
+  kvGet<T>(key: string) {
+    const v = this.kv.get(key);
+    return v === undefined ? undefined : (JSON.parse(v) as T);
+  }
+  kvPut(key: string, value: unknown) {
+    this.kv.set(key, JSON.stringify(value));
+  }
+  kvDelete(key: string) {
+    this.kv.delete(key);
+  }
+  kvList<T>(prefix: string) {
+    return [...this.kv.entries()].filter(([k]) => k.startsWith(prefix)).sort(([a], [b]) => a.localeCompare(b)).map(([key, v]) => ({ key, value: JSON.parse(v) as T }));
   }
   stats() {
     return { pages: this.pages.size, searches: this.searches.size, path: "memory" };
@@ -150,5 +210,6 @@ export class MemoryCache implements Cache {
     this.pages.clear();
     this.searches.clear();
     this.sessions.clear();
+    this.kv.clear();
   }
 }

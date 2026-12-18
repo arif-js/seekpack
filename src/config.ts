@@ -29,6 +29,10 @@ export interface Config {
   /** Fetch a site's markdown copy of a page when the site publishes llms.txt. */
   preferMarkdown: boolean;
   allowPrivateNetwork: boolean;
+  /** Folders searched by the "local" source. */
+  localPaths: string[];
+  /** Also index source code files in those folders, not only documents. */
+  localCode: boolean;
   timeoutMs: number;
   maxPageBytes: number;
   perHostConcurrency: number;
@@ -69,7 +73,7 @@ export function loadConfig(overrides: Partial<Config> = {}): Config {
   const env = process.env;
   const cfg: Config = {
     home,
-    userAgent: env.SEEKPACK_USER_AGENT || file.userAgent || "seekpack/0.2 (+https://github.com/arif-js/seekpack)",
+    userAgent: env.SEEKPACK_USER_AGENT || file.userAgent || "seekpack/0.3 (+https://github.com/arif-js/seekpack)",
     searxngUrl: env.SEEKPACK_SEARXNG_URL || env.SEARXNG_URL || file.searxngUrl,
     keys: {
       brave: env.BRAVE_API_KEY || file.keys?.brave,
@@ -86,6 +90,8 @@ export function loadConfig(overrides: Partial<Config> = {}): Config {
     browser: (env.SEEKPACK_BROWSER as Config["browser"]) || file.browser || "auto",
     preferMarkdown: file.preferMarkdown ?? true,
     allowPrivateNetwork: env.SEEKPACK_ALLOW_PRIVATE === "1" || file.allowPrivateNetwork || false,
+    localPaths: env.SEEKPACK_LOCAL_PATHS?.split(/[,;]/).map((s) => s.trim()).filter(Boolean) ?? file.localPaths ?? [],
+    localCode: env.SEEKPACK_LOCAL_CODE === "1" || file.localCode || false,
     timeoutMs: file.timeoutMs ?? 12000,
     maxPageBytes: file.maxPageBytes ?? 5_000_000,
     perHostConcurrency: file.perHostConcurrency ?? 2,
