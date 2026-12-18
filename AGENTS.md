@@ -8,7 +8,7 @@ This is the single source of agent instructions for every tool. `CLAUDE.md` and 
 
 ## 1. What this is
 
-seekpack is a local search engine for AI agents. It provides MCP tools, a CLI and HTTP API for cited, token-budgeted evidence packs from web, docs, code, package registries and local folders. It is a WIP, MIT-licensed TypeScript project using Node 22.19 or newer.
+seekpack is a local search engine for AI agents. It provides MCP tools, a CLI and HTTP API for cited, token-budgeted evidence packs from web, docs, code, package registries and local folders. It is a live pre-release, MIT-licensed TypeScript project using Node 22.19 or newer.
 
 ## 2. Source of truth docs
 
