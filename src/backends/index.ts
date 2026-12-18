@@ -2,6 +2,7 @@ import type { Config } from "../config.js";
 import type { Http } from "../net/http.js";
 import type { Backend, BackendReport, Hit, SearchQuery, SourceKind } from "../types.js";
 import { canonicalUrl } from "../util/url.js";
+import { crates, npm, pypi } from "./packages.js";
 import { arxiv, github, hackernews, stackexchange, wikipedia } from "./sources.js";
 import { brave, duckduckgo, exa, searxng, tavily } from "./web.js";
 
@@ -9,6 +10,7 @@ export function createBackends(http: Http, cfg: Config): Backend[] {
   return [
     searxng(http, cfg), brave(http, cfg), tavily(http, cfg), exa(http, cfg), duckduckgo(http),
     wikipedia(http), github(http, cfg), stackexchange(http), arxiv(http), hackernews(http),
+    npm(http), pypi(http), crates(http),
   ];
 }
 
@@ -91,6 +93,7 @@ export class BackendRunner {
           if (this.get("exa") && !this.skipReason(this.get("exa")!)) add("exa", "papers", query);
         }
         if (kind === "wiki") add("wikipedia", "wiki", query);
+        if (kind === "packages") ["npm", "pypi", "crates"].forEach((n) => add(n, "packages", query));
       }
     }
     return tasks;

@@ -1,4 +1,4 @@
-export type SourceKind = "web" | "news" | "code" | "docs" | "papers" | "qa" | "wiki";
+export type SourceKind = "web" | "news" | "code" | "docs" | "papers" | "qa" | "wiki" | "packages";
 export type Mode = "quick" | "balanced" | "deep";
 export type TimeRange = "day" | "week" | "month" | "year";
 

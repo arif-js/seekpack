@@ -4,9 +4,13 @@ import type { PageDoc } from "../types.js";
 import { urlId } from "../util/hash.js";
 import { canonicalUrl, siteOf } from "../util/url.js";
 import { extractHtml } from "./html.js";
+import { registryToMarkdown } from "../backends/packages.js";
+import { parseDate } from "../util/text.js";
 
 /** Rewrite URLs whose plain HTML is noisy to a cleaner source of the same content. */
-export function rewriteForFetch(url: string): { url: string; accept?: string; api?: boolean } {
+export type Registry = "npm" | "pypi" | "crates";
+
+export function rewriteForFetch(url: string): { url: string; accept?: string; api?: boolean; registry?: Registry } {
   let u: URL;
   try {
     u = new URL(url);
@@ -22,6 +26,17 @@ export function rewriteForFetch(url: string): { url: string; accept?: string; ap
     if (parts.length === 2) {
       return { url: `https://api.github.com/repos/${parts[0]}/${parts[1]}/readme`, accept: "application/vnd.github.raw", api: true };
     }
+  }
+  const parts = u.pathname.split("/").filter(Boolean).map(decodeURIComponent);
+  if ((u.hostname === "www.npmjs.com" || u.hostname === "npmjs.com") && parts[0] === "package" && parts[1]) {
+    const name = parts[1].startsWith("@") && parts[2] ? `${parts[1]}/${parts[2]}` : parts[1];
+    return { url: `https://registry.npmjs.org/${name.replace("/", "%2F")}`, accept: "application/json", api: true, registry: "npm" };
+  }
+  if (u.hostname === "pypi.org" && parts[0] === "project" && parts[1]) {
+    return { url: `https://pypi.org/pypi/${encodeURIComponent(parts[1])}/json`, accept: "application/json", api: true, registry: "pypi" };
+  }
+  if (u.hostname === "crates.io" && parts[0] === "crates" && parts[1]) {
+    return { url: `https://crates.io/api/v1/crates/${encodeURIComponent(parts[1])}`, accept: "application/json", api: true, registry: "crates" };
   }
   if (u.hostname === "arxiv.org" && u.pathname.startsWith("/pdf/")) {
     return { url: `https://arxiv.org/abs/${u.pathname.slice(5).replace(/\.pdf$/, "")}` };
@@ -83,10 +98,84 @@ export async function responseToPage(res: Response, requested: string): Promise<
   return { ...base, title: firstHeading ?? name, markdown: md };
 }
 
-export async function fetchPage(http: Http, url: string, signal?: AbortSignal): Promise<PageDoc> {
+export interface FetchOptions {
+  signal?: AbortSignal;
+  /** Try a site's markdown copy of the page first when the site publishes llms.txt. */
+  preferMarkdown?: boolean;
+  /** Render with a headless browser when the plain fetch gives an empty or script only page. */
+  render?: (url: string) => Promise<string | null>;
+}
+
+const llmsCache = new Map<string, Promise<boolean>>();
+
+/** Whether an origin publishes /llms.txt, the convention for sites that offer clean markdown to models. Checked once per origin. */
+export function hasLlmsTxt(http: Http, origin: string, signal?: AbortSignal): Promise<boolean> {
+  let p = llmsCache.get(origin);
+  if (!p) {
+    p = http
+      .request(`${origin}/llms.txt`, { accept: "text/plain, text/markdown", signal, timeoutMs: 4000, maxBytes: 2_000_000, checkRobots: true })
+      .then((r) => !r.contentType.includes("html") && /^\s*#\s+\S/.test(r.text()))
+      .catch(() => false);
+    llmsCache.set(origin, p);
+  }
+  return p;
+}
+
+async function markdownCopy(http: Http, url: string, signal?: AbortSignal): Promise<PageDoc | null> {
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    return null;
+  }
+  if (u.pathname === "/" || /\.[a-z0-9]{1,5}$/i.test(u.pathname)) return null;
+  if (!(await hasLlmsTxt(http, u.origin, signal))) return null;
+  const mdUrl = `${u.origin}${u.pathname.replace(/\/$/, "")}.md`;
+  try {
+    const res = await http.request(mdUrl, { accept: "text/markdown, text/plain", signal, timeoutMs: 6000, checkRobots: true });
+    const text = res.text();
+    if (res.contentType.includes("html") || /^\s*</.test(text) || text.length < 80) return null;
+    const page = await responseToPage(res, url);
+    return { ...page, contentType: "text/markdown" };
+  } catch {
+    return null;
+  }
+}
+
+function looksScriptOnly(page: PageDoc, raw: string): boolean {
+  if (!page.contentType.includes("html")) return false;
+  const textLen = page.markdown.replace(/^#.*$/m, "").trim().length;
+  const scripts = (raw.match(/<script\b/gi) ?? []).length;
+  return textLen < 400 && (scripts >= 3 || /id=["'](root|app|__next|__nuxt)["']/.test(raw));
+}
+
+export async function fetchPage(http: Http, url: string, opts: FetchOptions | AbortSignal = {}): Promise<PageDoc> {
+  const o: FetchOptions = opts instanceof AbortSignal ? { signal: opts } : opts;
   const rw = rewriteForFetch(url);
-  const res = await http.request(rw.url, { accept: rw.accept, signal, checkRobots: !rw.api });
-  const page = await responseToPage(res, url);
+  if (rw.registry) {
+    const res = await http.request(rw.url, { accept: rw.accept, signal: o.signal });
+    const r = registryToMarkdown(rw.registry, res.json());
+    const canonical = canonicalUrl(url) ?? url;
+    return {
+      id: urlId(canonical), url: canonical, finalUrl: rw.url, site: siteOf(canonical), title: r.title,
+      published: parseDate(r.published), fetchedAt: new Date().toISOString(), contentType: "text/markdown", markdown: r.markdown,
+    };
+  }
+  if (o.preferMarkdown !== false && rw.url === url) {
+    const md = await markdownCopy(http, url, o.signal);
+    if (md) return md;
+  }
+  const res = await http.request(rw.url, { accept: rw.accept, signal: o.signal, checkRobots: !rw.api });
+  let page = await responseToPage(res, url);
+  const wall = looksLikeBotWall(page);
+  if (o.render && (wall || looksScriptOnly(page, page.contentType.includes("html") ? res.text() : ""))) {
+    const html = await o.render(res.url).catch(() => null);
+    if (html) {
+      const ex = extractHtml(html, res.url);
+      const rendered = { ...page, title: ex.title, markdown: ex.markdown, published: ex.published ?? page.published, byline: ex.byline, contentType: "text/html; rendered" };
+      if (!looksLikeBotWall(rendered) && rendered.markdown.length > page.markdown.length) page = rendered;
+    }
+  }
   if (looksLikeBotWall(page)) throw new HttpError(`${page.site} showed a bot check page instead of content`, 403);
   return page;
 }

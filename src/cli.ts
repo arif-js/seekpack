@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { Seekpack, type SearchParams } from "./engine.js";
+import { bench, type BenchCase } from "./bench.js";
 import { serve } from "./http-server.js";
 import { createMcpServer, VERSION } from "./mcp.js";
 import type { Mode, SourceKind, TimeRange } from "./types.js";
@@ -16,6 +17,9 @@ Usage
   seekpack search <query>       print an evidence pack
   seekpack fetch <url>          read one page as passages
   seekpack expand <id>          more text around a passage id
+  seekpack research <question>  split into sub-questions, search each, one cited report
+  seekpack crawl <url>          read a docs site (add --query to search across it)
+  seekpack bench [cases.json]   measure answer recall, tokens and speed
   seekpack status               backends, ranking and cache
   seekpack doctor               check that search and fetch work from this machine
   seekpack init <client>        print setup for claude-code, claude-desktop, cursor, vscode
@@ -37,6 +41,13 @@ Search options
 
 Fetch options
   --focus <text>  --section <heading>  --offset <n>  -b, --budget <tokens>
+
+Research and crawl options
+  --sub "<q1>;<q2>"       your own sub-questions for research
+  --deep                  deeper research
+  --query <text>          what to look for while crawling
+  --pages <n>             most pages to crawl (default 20)
+  --whole-site            crawl beyond the start folder
 
 Environment
   SEEKPACK_SEARXNG_URL, BRAVE_API_KEY, TAVILY_API_KEY, EXA_API_KEY, GITHUB_TOKEN,
@@ -70,6 +81,11 @@ async function main(): Promise<void> {
       port: { type: "string", short: "p" },
       host: { type: "string" },
       write: { type: "boolean" },
+      sub: { type: "string" },
+      deep: { type: "boolean" },
+      query: { type: "string" },
+      pages: { type: "string" },
+      "whole-site": { type: "boolean" },
       help: { type: "boolean", short: "h" },
       version: { type: "boolean", short: "v" },
     },
@@ -124,6 +140,34 @@ async function main(): Promise<void> {
     case "expand": {
       if (!rest[0]) throw new Error("give a passage or source id");
       return out(await new Seekpack().expand({ id: rest[0], budget_tokens: budget }));
+    }
+    case "research": {
+      const question = rest.join(" ").trim();
+      if (!question) throw new Error("give a question");
+      return out(await new Seekpack().research({
+        question,
+        sub_questions: values.sub?.split(";").map((x) => x.trim()).filter(Boolean),
+        depth: values.deep ? "deep" : "standard",
+        budget_tokens: budget,
+        sources: list(values.sources) as SourceKind[] | undefined,
+      }));
+    }
+    case "crawl": {
+      if (!rest[0]) throw new Error("give a start URL");
+      return out(await new Seekpack().crawl({ url: rest[0], query: values.query, max_pages: values.pages ? Number(values.pages) : undefined, same_path: values["whole-site"] ? false : undefined, budget_tokens: budget }));
+    }
+    case "bench": {
+      const cases = rest[0] ? (JSON.parse(readFileSync(rest[0], "utf8")) as BenchCase[]) : undefined;
+      const r = await bench(new Seekpack(), {
+        cases,
+        budget,
+        mode: values.mode as Mode | undefined,
+        onRow: (row) => process.stderr.write(`${row.error ? "✗" : row.recall === 1 ? "✓" : "~"} ${(row.recall * 100).toFixed(0).padStart(3)}%  ${String(row.ms).padStart(6)} ms  ${String(row.tokens).padStart(5)} tok  ${row.query}${row.error ? `  (${row.error})` : row.missing.length ? `  missing: ${row.missing.join(", ")}` : ""}\n`),
+      });
+      if (values.json) return out({ markdown: "", data: r });
+      const s = r.summary;
+      process.stdout.write(`\nrecall ${(s.recall * 100).toFixed(1)}%  ·  avg ${s.avg_tokens} tokens  ·  p50 ${s.p50_ms} ms  ·  p90 ${s.p90_ms} ms  ·  ${s.errors} errors over ${s.cases} cases\n`);
+      return;
     }
     case "status":
       return out(await new Seekpack().status());
