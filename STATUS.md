@@ -38,6 +38,11 @@ _Last updated: 2026-12-18 by Claude_
 
 ## Session log
 
+### 2026-12-18 · Claude · Icon
+- Changed: Added the icon Arif picked (a robot head whose right eye is a magnifier) as `assets/icon.svg`, with `assets/icon.png` (512 px) and `assets/icon-128.png`, and shown at the top of README.md.
+- Verified: `npm test` passes; no code changed.
+- Follow ups: none.
+
 ### 2026-12-18 · Copilot · Real-use CLI check
 - Changed: Tested the built CLI against live web sources with a Node.js question.
 - Verified: `node dist/cli.js search "Since which version does Node.js natively support TypeScript?" --budget 1500` returned the cited answer "Since version 22.6.0" with evidence from Wikipedia; `node dist/cli.js doctor` confirmed fetch and search work, with 4 Wikipedia results. DuckDuckGo returned a bot check because no SearXNG or paid search key is configured.
