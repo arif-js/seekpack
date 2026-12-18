@@ -38,6 +38,11 @@ _Last updated: 2026-12-18 by Claude_
 
 ## Session log
 
+### 2026-12-18 · Copilot · Real-use CLI check
+- Changed: Tested the built CLI against live web sources with a Node.js question.
+- Verified: `node dist/cli.js search "Since which version does Node.js natively support TypeScript?" --budget 1500` returned the cited answer "Since version 22.6.0" with evidence from Wikipedia; `node dist/cli.js doctor` confirmed fetch and search work, with 4 Wikipedia results. DuckDuckGo returned a bot check because no SearXNG or paid search key is configured.
+- Follow ups: Run a live benchmark with SearXNG when one is available.
+
 ### 2026-12-18 · Claude · Plans for v5, v6 and v7
 - Changed: Added `docs/roadmap/` with an index and one plan per version. Plans only, no feature code. Arif called v4 done at 0.4.0 and paused seekpack work for today.
 - Verified: `npm test` passes; no code changed.
