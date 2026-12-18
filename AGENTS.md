@@ -39,6 +39,7 @@ npm test
 - `python/`: dependency-free Python client for the HTTP API.
 - `scripts/`: build and release helper scripts.
 - `docker/`: SearXNG configuration for the Docker stack.
+- `docs/roadmap/`: plans for upcoming versions (v5, v6, v7).
 
 ## 5. Non negotiable rules
 
