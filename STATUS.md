@@ -1,6 +1,6 @@
 # STATUS: seekpack
 
-> Working state for agents. Read at the start of every session, update before you finish (see the session protocol in `../../../AGENTS.md`). Lifecycle and deployment facts live in `../../STATUS.md`, row **seekpack**. Durable rules live in `AGENTS.md`.
+> Working state for agents. Read at the start of every session, update before you finish (see the session protocol in `../../../../AGENTS.md`). Lifecycle and deployment facts live in `../../../STATUS.md`, row **seekpack**. Durable rules live in `AGENTS.md`.
 
 _Last updated: 2026-12-18 by Copilot_
 
@@ -8,10 +8,10 @@ _Last updated: 2026-12-18 by Copilot_
 
 | Field | Value |
 | :--- | :--- |
-| Stage | WIP |
+| Stage | Live (Pre-release) |
 | Version | 0.4.0 (source: `package.json`) |
 | Branch | main |
-| Lifecycle row | `../../STATUS.md` → seekpack |
+| Lifecycle row | `../../../STATUS.md` → seekpack |
 
 ## Current focus
 
@@ -37,6 +37,11 @@ _Last updated: 2026-12-18 by Copilot_
 - None recorded yet.
 
 ## Session log
+
+### 2026-12-18 · Copilot · Graduate seekpack to LIVE
+- Changed: Moved seekpack from `WIP/` to `LIVE/mcp-cli/`, marked it Live (Pre-release), and updated lifecycle records for npm `v0.4.0`.
+- Verified: Repository is clean and tracking `origin/main`; npm `seekpack@0.4.0` is live, GitHub Release `v0.4.0` exists, and the release workflow passed.
+- Follow ups: Start v5 work when Arif asks.
 
 ### 2026-12-18 · Copilot · npm OIDC bootstrap blocker
 - Changed: Made the repository public and pushed the v0.4.0 tag with a GitHub Actions OIDC release workflow.

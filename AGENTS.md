@@ -1,14 +1,14 @@
 # AGENTS.md: seekpack
 
 <!-- agent-protocol:start -->
-> **Agent protocol (Apps for All).** Before any change, read in order: `../../../AGENTS.md` (portfolio rules and session protocol), `../../AGENTS.md` and `../../STATUS.md` (lifecycle row: **seekpack**), this file, then `STATUS.md` in this folder (working state). Before you finish: run the checks in this file, add a session log entry to `STATUS.md`, and update the workspace `STATUS.md` row if a version, track, deploy or publish fact changed.
+> **Agent protocol (Apps for All).** Before any change, read in order: `../../../../AGENTS.md` (portfolio rules and session protocol), `../../../AGENTS.md` and `../../../STATUS.md` (lifecycle row: **seekpack**), this file, then `STATUS.md` in this folder (working state). Before you finish: run the checks in this file, add a session log entry to `STATUS.md`, and update the workspace `STATUS.md` row if a version, track, deploy or publish fact changed.
 <!-- agent-protocol:end -->
 
 This is the single source of agent instructions for every tool. `CLAUDE.md` and `GEMINI.md` only point here. Edit this file, never those.
 
 ## 1. What this is
 
-seekpack is a local search engine for AI agents. It provides MCP tools, a CLI and HTTP API for cited, token-budgeted evidence packs from web, docs, code, package registries and local folders. It is a WIP, MIT-licensed TypeScript project using Node 22.19 or newer.
+seekpack is a local search engine for AI agents. It provides MCP tools, a CLI and HTTP API for cited, token-budgeted evidence packs from web, docs, code, package registries and local folders. It is a live pre-release, MIT-licensed TypeScript project using Node 22.19 or newer.
 
 ## 2. Source of truth docs
 
