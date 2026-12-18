@@ -77,7 +77,7 @@ export function loadConfig(overrides: Partial<Config> = {}): Config {
   const env = process.env;
   const cfg: Config = {
     home,
-    userAgent: env.SEEKPACK_USER_AGENT || file.userAgent || "seekpack/0.3 (+https://github.com/arif-js/seekpack)",
+    userAgent: env.SEEKPACK_USER_AGENT || file.userAgent || "seekpack/0.4 (+https://github.com/arif-js/seekpack)",
     searxngUrl: env.SEEKPACK_SEARXNG_URL || env.SEARXNG_URL || file.searxngUrl,
     keys: {
       brave: env.BRAVE_API_KEY || file.keys?.brave,
