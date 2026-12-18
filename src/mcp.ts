@@ -4,6 +4,7 @@ import type { Seekpack } from "./engine.js";
 import type { Llm } from "./research.js";
 import type { Progress } from "./types.js";
 
+import { ICONS } from "./icon.js";
 import { VERSION } from "./version.js";
 export { VERSION };
 
@@ -124,7 +125,7 @@ async function run(fn: () => Promise<{ markdown: string; data: unknown }>, forma
 
 export function createMcpServer(sp: Seekpack): McpServer {
   const server = new McpServer(
-    { name: "seekpack", version: VERSION },
+    { name: "seekpack", version: VERSION, icons: ICONS },
     {
       instructions:
         "seekpack searches the web and developer sources and returns an evidence pack: the most relevant passages from real pages, " +

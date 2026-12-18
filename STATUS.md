@@ -38,6 +38,11 @@ _Last updated: 2026-12-18 by Claude_
 
 ## Session log
 
+### 2026-12-18 · Claude · Icon in the server
+- Changed: `src/icon.ts` holds the icon SVG and a data URI. The HTTP server serves it at `/favicon.svg` and `/favicon.ico` without a token, the MCP server info lists it under `icons`, and the OpenAPI spec has `info.x-logo`. README `serve` section mentions it; the README top image (`assets/icon.svg`, 128 px) was checked.
+- Verified: `npm test` passes 54 of 54, with 3 new tests in `test/icon.test.mjs` (one keeps `src/icon.ts` equal to `assets/icon.svg`). No version change, nothing published.
+- Follow ups: none.
+
 ### 2026-12-18 · Claude · Icon
 - Changed: Added the icon Arif picked (a robot head whose right eye is a magnifier) as `assets/icon.svg`, with `assets/icon.png` (512 px) and `assets/icon-128.png`, and shown at the top of README.md.
 - Verified: `npm test` passes; no code changed.

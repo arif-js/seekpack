@@ -34,7 +34,7 @@ npm test
 
 ## 4. Architecture map
 
-- `src/`: TypeScript implementation for search (with the short answer in `answer.ts`), fetch, research, verify, extract, crawl, watch (scheduled runs in `schedule.ts`), local indexing and API/MCP servers.
+- `src/`: TypeScript implementation for search (with the short answer in `answer.ts`), fetch, research, verify, extract, crawl, watch (scheduled runs in `schedule.ts`), local indexing and API/MCP servers (the icon they serve is in `icon.ts`).
 - `test/`: Node test files for pipeline, units, v2, v3 and v4 behavior.
 - `python/`: dependency-free Python client for the HTTP API.
 - `scripts/`: build and release helper scripts.
