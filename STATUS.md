@@ -38,6 +38,11 @@ _Last updated: 2026-12-18 by Copilot_
 
 ## Session log
 
+### 2026-12-18 · Copilot · npm OIDC bootstrap blocker
+- Changed: Made the repository public and pushed the v0.4.0 tag with a GitHub Actions OIDC release workflow.
+- Verified: CI passed. The release workflow reached npm publish but failed with E404 because `seekpack` does not exist on npm yet. No GitHub Release was created and npm remains unpublished.
+- Follow ups: Run a one-time local `npm publish --access public` to create the package, then configure npm trusted publishing for GitHub Actions workflow `release.yml`.
+
 ### 2026-12-18 · Copilot · Date filter live check
 - Changed: Tested `--after 2026-01-01` through local SearXNG.
 - Verified: SearXNG returned 0 results for the dated query; the search kept 6 cached Wikipedia hits because their search records had no publish date, and the output explicitly noted that the date filter could not check them.
