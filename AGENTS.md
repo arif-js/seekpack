@@ -60,7 +60,9 @@ npm test
 
 - The npm package version is in `package.json`.
 - `npm test` runs the TypeScript build and test suite.
-- Publishing is not part of ordinary development. Ask Arif before any version change or publish.
+- GitHub Actions owns npm publishing. Push a matching `vX.Y.Z` tag to trigger `.github/workflows/release.yml`.
+- The release workflow uses npm OIDC Trusted Publishing with Node 24 and npm 11.5.1 or newer. It does not use an npm token.
+- Publishing is not part of ordinary development. Ask Arif before changing the version or publishing.
 
 ## 8. Known gaps and hazards
 

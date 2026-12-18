@@ -45,6 +45,8 @@ export interface RequestOptions {
   /** API endpoints skip robots.txt; page fetches respect it. */
   checkRobots?: boolean;
   timeoutMs?: number;
+  /** Allow private-network access for a trusted configured backend. */
+  allowPrivate?: boolean;
 }
 
 type Fetch = typeof globalThis.fetch;
@@ -63,7 +65,7 @@ export class Http {
     const timeout = AbortSignal.timeout(opts.timeoutMs ?? this.cfg.timeoutMs);
     const signal = opts.signal ? AbortSignal.any([opts.signal, timeout]) : timeout;
     for (let hop = 0; hop <= 5; hop++) {
-      const u = await assertPublicUrl(current, { allowPrivate: this.cfg.allowPrivateNetwork, viaProxy: this.viaProxy });
+      const u = await assertPublicUrl(current, { allowPrivate: opts.allowPrivate ?? this.cfg.allowPrivateNetwork, viaProxy: this.viaProxy });
       if (opts.checkRobots && this.cfg.respectRobots && !(await this.robotsAllow(u, signal))) throw new RobotsDeniedError(current);
       const res = await this.withHostSlot(u.host, () =>
         this.fetchImpl(u, {
