@@ -188,3 +188,59 @@ export function exa(http: Http, cfg: Config): Backend {
     },
   };
 }
+
+const SERPER_TBS: Record<string, string> = { day: "qdr:d", week: "qdr:w", month: "qdr:m", year: "qdr:y" };
+
+export function serper(http: Http, cfg: Config): Backend {
+  return {
+    name: "serper",
+    kinds: ["web", "news", "docs", "code"],
+    unavailable: () => (cfg.keys.serper ? undefined : "no SERPER_API_KEY"),
+    async search(q, signal) {
+      const news = q.kind === "news";
+      const res = await http.request(`https://google.serper.dev/${news ? "news" : "search"}`, {
+        method: "POST",
+        accept: "application/json",
+        headers: { "content-type": "application/json", "x-api-key": cfg.keys.serper! },
+        body: JSON.stringify({ q: withSiteOperators(q), num: Math.min(q.limit, 20), hl: q.lang, gl: q.region?.toLowerCase(), tbs: q.timeRange ? SERPER_TBS[q.timeRange] : undefined }),
+        signal,
+      });
+      const data = res.json<any>();
+      const rows: any[] = (news ? data.news : data.organic) ?? [];
+      return rows.slice(0, q.limit).map((r, i) => ({
+        url: r.link,
+        title: r.title ?? r.link,
+        snippet: r.snippet,
+        published: parseDate(r.date),
+        engine: "serper",
+        rank: i,
+      }));
+    },
+  };
+}
+
+export function jina(http: Http, cfg: Config): Backend {
+  return {
+    name: "jina",
+    kinds: ["web", "docs", "code"],
+    unavailable: () => (cfg.keys.jina ? undefined : "no JINA_API_KEY"),
+    async search(q, signal) {
+      const res = await http.request(`https://s.jina.ai/?` + qs({ q: withSiteOperators(q) }), {
+        accept: "application/json",
+        headers: { authorization: `Bearer ${cfg.keys.jina!}`, "x-retain-images": "none" },
+        signal,
+        maxBytes: 6_000_000,
+      });
+      const data = res.json<any>();
+      return ((data.data ?? []) as any[]).slice(0, q.limit).map((r, i) => ({
+        url: r.url,
+        title: r.title ?? r.url,
+        snippet: r.description,
+        content: typeof r.content === "string" && r.content.length > 200 ? r.content : undefined,
+        published: parseDate(r.date ?? r.publishedTime),
+        engine: "jina",
+        rank: i,
+      }));
+    },
+  };
+}

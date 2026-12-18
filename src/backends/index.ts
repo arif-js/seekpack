@@ -4,17 +4,17 @@ import type { Backend, BackendReport, Hit, SearchQuery, SourceKind } from "../ty
 import { canonicalUrl } from "../util/url.js";
 import { crates, npm, pypi } from "./packages.js";
 import { arxiv, github, hackernews, stackexchange, wikipedia } from "./sources.js";
-import { brave, duckduckgo, exa, searxng, tavily } from "./web.js";
+import { brave, duckduckgo, exa, jina, searxng, serper, tavily } from "./web.js";
 
 export function createBackends(http: Http, cfg: Config): Backend[] {
   return [
-    searxng(http, cfg), brave(http, cfg), tavily(http, cfg), exa(http, cfg), duckduckgo(http),
+    searxng(http, cfg), brave(http, cfg), serper(http, cfg), tavily(http, cfg), exa(http, cfg), jina(http, cfg), duckduckgo(http),
     wikipedia(http), github(http, cfg), stackexchange(http), arxiv(http), hackernews(http),
     npm(http), pypi(http), crates(http),
   ];
 }
 
-const WEB_ENGINES = ["searxng", "brave", "tavily", "exa"];
+const WEB_ENGINES = ["searxng", "brave", "serper", "tavily", "exa", "jina"];
 
 export interface FusedHit {
   url: string;

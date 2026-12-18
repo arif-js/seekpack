@@ -29,12 +29,14 @@ export interface BenchRow {
   recall: number;
   found: string[];
   missing: string[];
+  /** True when the short answer holds an expected fact, false when it misses, null when no short answer was given. */
+  answer_hit: boolean | null;
   error?: string;
 }
 
 const norm = (s: string) => s.toLowerCase().replace(/[\s,]+/g, " ");
 
-/** Run each case and score how many expected facts made it into the evidence pack. */
+/** Run each case and score how many expected facts made it into the evidence pack, and whether the short answer holds one. */
 export async function bench(sp: Seekpack, opts: { cases?: BenchCase[]; budget?: number; mode?: Mode; onRow?: (r: BenchRow) => void } = {}) {
   const cases = opts.cases ?? DEFAULT_CASES;
   const rows: BenchRow[] = [];
@@ -46,17 +48,20 @@ export async function bench(sp: Seekpack, opts: { cases?: BenchCase[]; budget?: 
       const hits = c.expect.filter((e) => text.includes(norm(e)));
       const anyOf = c.expect.length > 1 && c.expect.every((e) => /^[\d,]+$/.test(e));
       const recall = anyOf ? (hits.length ? 1 : 0) : hits.length / c.expect.length;
-      const row = { query: c.query, ms: Date.now() - t0, tokens: r.data.used_tokens, sources: new Set(r.data.passages.map((p) => p.sourceId)).size, recall, found: hits, missing: c.expect.filter((e) => !hits.includes(e)) };
+      const ans = r.data.answer ? norm(r.data.answer.text) : undefined;
+      const answer_hit = ans === undefined ? null : c.expect.some((e) => ans.includes(norm(e)));
+      const row: BenchRow = { query: c.query, ms: Date.now() - t0, tokens: r.data.used_tokens, sources: new Set(r.data.passages.map((p) => p.sourceId)).size, recall, found: hits, missing: c.expect.filter((e) => !hits.includes(e)), answer_hit };
       rows.push(row);
       opts.onRow?.(row);
     } catch (e) {
-      const row = { query: c.query, ms: Date.now() - t0, tokens: 0, sources: 0, recall: 0, found: [], missing: c.expect, error: (e as Error).message };
+      const row: BenchRow = { query: c.query, ms: Date.now() - t0, tokens: 0, sources: 0, recall: 0, found: [], missing: c.expect, answer_hit: null, error: (e as Error).message };
       rows.push(row);
       opts.onRow?.(row);
     }
   }
   const avg = (f: (r: BenchRow) => number) => (rows.length ? rows.reduce((n, r) => n + f(r), 0) / rows.length : 0);
   const sorted = rows.map((r) => r.ms).sort((a, b) => a - b);
+  const answered = rows.filter((r) => r.answer_hit !== null);
   const summary = {
     cases: rows.length,
     recall: Number(avg((r) => r.recall).toFixed(3)),
@@ -64,6 +69,10 @@ export async function bench(sp: Seekpack, opts: { cases?: BenchCase[]; budget?: 
     p50_ms: sorted[Math.floor(sorted.length / 2)] ?? 0,
     p90_ms: sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.9))] ?? 0,
     errors: rows.filter((r) => r.error).length,
+    /** Share of cases with a short answer whose answer holds an expected fact. */
+    answer_precision: answered.length ? Number((answered.filter((r) => r.answer_hit).length / answered.length).toFixed(3)) : 0,
+    /** Share of all cases that got a short answer. */
+    answer_rate: rows.length ? Number((answered.length / rows.length).toFixed(3)) : 0,
   };
   return { summary, rows };
 }

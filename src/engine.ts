@@ -1,3 +1,4 @@
+import { extract, type ExtractParams } from "./extract.js";
 import { BackendRunner, createBackends, type FusedHit } from "./backends/index.js";
 import { openCache, MemoryCache, type Cache } from "./cache.js";
 import { chunk } from "./chunk.js";
@@ -9,12 +10,15 @@ import { watch, type WatchParams } from "./watch.js";
 import { research, type Llm, type ResearchParams } from "./research.js";
 import { VERSION } from "./version.js";
 import { browserInstalled, renderHtml } from "./extract/browser.js";
-import { fetchPage } from "./extract/index.js";
+
+const VAL = "val:";
+import { fetchPage, revalidatePage } from "./extract/index.js";
 import { Http } from "./net/http.js";
-import { packPassages, renderMarkdown } from "./pack.js";
+import { citationOrder, packPassages, renderMarkdown } from "./pack.js";
+import { renderAnswer, shortAnswer } from "./answer.js";
 import { loadNeural, neuralError, neuralInstalled, type Neural } from "./rank/neural.js";
 import { rankPassages } from "./rank/score.js";
-import type { BackendReport, EvidencePack, Mode, PageDoc, Passage, Source, SourceKind, TimeRange } from "./types.js";
+import type { BackendReport, EvidencePack, Mode, PageDoc, Passage, Progress, Source, SourceKind, TimeRange } from "./types.js";
 import { keyOf, urlId } from "./util/hash.js";
 import { injectionWarning } from "./util/text.js";
 import { countTokens } from "./util/tokens.js";
@@ -36,6 +40,7 @@ export interface SearchParams {
   session_id?: string;
   fetch?: boolean;
   offline?: boolean;
+  answer?: boolean;
   profile?: string;
 }
 
@@ -71,6 +76,8 @@ export class Seekpack {
   readonly runner: BackendRunner;
   private cachePromise: Promise<Cache>;
   private localIndexedAt = 0;
+  /** Cached pages the site confirmed unchanged (HTTP 304) since this process started. */
+  revalidated = 0;
   private localIndexing?: Promise<IndexReport>;
 
   constructor(cfg: Partial<Config> = {}, deps: { fetch?: typeof globalThis.fetch; cache?: Cache } = {}) {
@@ -125,15 +132,34 @@ export class Seekpack {
     }
     const canon = canonicalUrl(url);
     if (!canon) throw new Error(`Not a valid http or https URL: ${url}`);
-    const hit = opts.fresh ? undefined : cache.getPageFresh(urlId(canon), this.cfg.cacheTtl.pageSeconds);
+    const id = urlId(canon);
+    const hit = opts.fresh ? undefined : cache.getPageFresh(id, this.cfg.cacheTtl.pageSeconds);
     if (hit) return { page: hit, cached: true };
+    const old = cache.getPage(id);
+    const v = old && cache.kvGet<{ url: string; etag?: string; lastModified?: string }>(VAL + id);
+    if (old && v) {
+      const r = await revalidatePage(this.http, canon, v, signal).catch(() => undefined);
+      if (r === "unchanged") {
+        cache.putPage({ ...old, fetchedAt: new Date().toISOString() });
+        this.revalidated++;
+        return { page: old, cached: true };
+      }
+      if (r) return { page: this.store(cache, r), cached: false };
+    }
     const page = await fetchPage(this.http, canon, {
       signal,
       preferMarkdown: this.cfg.preferMarkdown,
       render: this.cfg.browser === "off" ? undefined : (u) => renderHtml(u, { userAgent: this.cfg.userAgent, allowPrivate: this.cfg.allowPrivateNetwork, viaProxy: this.http.viaProxy, timeoutMs: this.cfg.timeoutMs * 2 }),
     });
-    cache.putPage(page);
-    return { page, cached: false };
+    return { page: this.store(cache, page), cached: false };
+  }
+
+  private store(cache: Cache, page: PageDoc): PageDoc {
+    const { validators, ...rest } = page;
+    cache.putPage(rest);
+    if (validators) cache.kvPut(VAL + rest.id, validators);
+    else cache.kvDelete(VAL + rest.id);
+    return rest;
   }
 
   async search(p: SearchParams): Promise<Result<EvidencePack>> {
@@ -281,7 +307,7 @@ export class Seekpack {
     if (MODE[mode].neural && !neuralUsed && this.cfg.rerank !== "lexical") {
       notes.push(neuralError() ? `Ranking was lexical only: ${neuralError()}.` : "Ranking was lexical only.");
     }
-    const { chosen, omitted, used } = packPassages(ranked, budget, m.perSource);
+    const { chosen, omitted, used } = packPassages(ranked, p.answer === false ? budget : budget - 70, m.perSource);
     if (p.session_id) cache.markSeen(p.session_id, chosen.map((c) => c.id));
 
     const failed = [...sources.values()].filter((s) => s.status === "failed" || s.status === "blocked");
@@ -294,13 +320,16 @@ export class Seekpack {
     const otherSources = [...sources.values()].filter((s) => !usedSources.includes(s));
     const backendLine = "Backends: " + reports.map((r) => (r.skipped ? `${r.name} skipped (${r.skipped})` : `${r.name} ${r.ok ? "ok" : "failed"} (${r.results})`)).join(", ");
     const title = `Search: ${queries.join(" | ")}`;
-    const markdown = renderMarkdown({ title, chosen, sources: usedSources, omitted, budget, notes, footer: [backendLine] });
+    const order = citationOrder(chosen);
+    const answer = p.answer === false ? undefined : shortAnswer(queries.join(" "), chosen, (sid) => order.indexOf(sid) + 1);
+    const markdown = renderMarkdown({ title, chosen, sources: usedSources, omitted, budget, notes, footer: [backendLine], answer: answer && renderAnswer(answer) });
 
     const data: EvidencePack = {
       query: p.query,
       mode,
       budget_tokens: budget,
-      used_tokens: Math.min(used, countTokens(markdown)),
+      used_tokens: Math.min(used + (answer ? countTokens(answer.text) + 20 : 0), countTokens(markdown)),
+      ...(answer ? { answer } : {}),
       passages: chosen.map(({ start, end, ...rest }) => ({ ...rest, range: [start, end] as [number, number] })),
       sources: [...usedSources, ...otherSources],
       omitted: omitted.slice(0, 20).map((o) => ({ id: o.id, tokens: o.tokens, score: o.score })),
@@ -404,16 +433,20 @@ export class Seekpack {
     };
   }
 
-  research(p: ResearchParams, llm?: Llm) {
-    return research(this, p, llm);
+  research(p: ResearchParams, llm?: Llm, progress?: Progress) {
+    return research(this, p, llm, progress);
   }
 
-  crawl(p: CrawlParams) {
-    return crawl(this, p);
+  crawl(p: CrawlParams, progress?: Progress) {
+    return crawl(this, p, progress);
   }
 
   verify(p: VerifyParams, llm?: Llm) {
     return verify(this, p, llm);
+  }
+
+  extract(p: ExtractParams, llm?: Llm) {
+    return extract(this, p, llm);
   }
 
   watch(p: WatchParams) {
@@ -440,7 +473,7 @@ export class Seekpack {
     Object.assign(data, { local: { paths: this.cfg.localPaths, files: localFiles, code: this.cfg.localCode } });
     const lines = ["# seekpack status", ""];
     for (const b of backends) lines.push(`- ${b.available ? "✓" : "✗"} ${b.name} (${b.kinds.join(", ")})${b.reason ? `: ${b.reason}` : ""}`);
-    lines.push("", `Ranking: ${data.ranking}`, `Browser: ${browser}`, `Local: ${this.cfg.localPaths.length ? `${localFiles} files from ${this.cfg.localPaths.join(", ")}` : localFiles ? `${localFiles} files indexed` : "no folders (set localPaths to search your own files)"}`, `Cache: ${st.pages} pages, ${st.searches} searches at ${st.path}`, `Profile: ${this.cfg.profile}`);
+    lines.push("", `Ranking: ${data.ranking}`, `Browser: ${browser}`, `Local: ${this.cfg.localPaths.length ? `${localFiles} files from ${this.cfg.localPaths.join(", ")}` : localFiles ? `${localFiles} files indexed` : "no folders (set localPaths to search your own files)"}`, `Cache: ${st.pages} pages, ${st.searches} searches at ${st.path}${this.revalidated ? `; ${this.revalidated} pages confirmed unchanged by the site this run` : ""}`, `Profile: ${this.cfg.profile}`);
     if (!this.cfg.searxngUrl) lines.push("", "Tip: set SEEKPACK_SEARXNG_URL to your SearXNG instance for the most reliable free web search. Without it, web search uses DuckDuckGo, which can rate limit.");
     return { markdown: lines.join("\n"), data };
   }

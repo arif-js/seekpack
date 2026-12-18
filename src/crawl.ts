@@ -4,7 +4,7 @@ import type { Seekpack } from "./engine.js";
 import { hasLlmsTxt } from "./extract/index.js";
 import { packPassages, renderMarkdown } from "./pack.js";
 import { rankPassages } from "./rank/score.js";
-import type { PageDoc, Passage, Source } from "./types.js";
+import type { PageDoc, Passage, Source, Progress } from "./types.js";
 import { canonicalUrl, siteOf } from "./util/url.js";
 import { injectionWarning, tokenize } from "./util/text.js";
 import { countTokens } from "./util/tokens.js";
@@ -54,7 +54,7 @@ export function parseLinks(html: string, base: string): Array<{ url: string; tex
 
 const SKIP_EXT = /\.(png|jpe?g|gif|svg|webp|ico|css|js|mjs|zip|gz|tgz|mp4|mp3|woff2?|ttf|xml|rss)$/i;
 
-export async function crawl(sp: Seekpack, p: CrawlParams) {
+export async function crawl(sp: Seekpack, p: CrawlParams, progress?: Progress) {
   const started = Date.now();
   const max = Math.max(1, Math.min(p.max_pages ?? 20, 100));
   const budget = Math.max(500, Math.min(p.budget_tokens ?? 4000, 32000));
@@ -127,6 +127,7 @@ export async function crawl(sp: Seekpack, p: CrawlParams) {
       })
     );
     for (const g of got) if (g && pagesOut.length < max) pagesOut.push(g);
+    progress?.(pagesOut.length, max, `Read ${pagesOut.length} pages`);
     if (via === "links") {
       for (const b of batch) {
         const raw = await sp.http.request(b.url, { accept: "text/html", signal, checkRobots: true }).catch(() => null);

@@ -80,6 +80,8 @@ export interface PageDoc {
   fetchedAt: string;
   markdown: string;
   contentType: string;
+  /** HTTP validators from the response, used to ask the site whether the page changed. Not stored in the page row. */
+  validators?: { url: string; etag?: string; lastModified?: string };
 }
 
 export interface EvidencePack {
@@ -87,6 +89,7 @@ export interface EvidencePack {
   mode: Mode;
   budget_tokens: number;
   used_tokens: number;
+  answer?: import("./answer.js").ShortAnswer;
   passages: Array<Omit<Passage, "start" | "end"> & { range: [number, number] }>;
   sources: Source[];
   omitted: Array<{ id: string; tokens: number; score: number }>;
@@ -94,3 +97,6 @@ export interface EvidencePack {
   notes: string[];
   took_ms: number;
 }
+
+/** Reports progress of a long call: steps done, total when known, and a short message. */
+export type Progress = (done: number, total: number | undefined, message: string) => void;
