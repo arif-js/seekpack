@@ -3,6 +3,7 @@ import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/
 import type { Seekpack } from "./engine.js";
 import type { IndexReport } from "./local.js";
 import { createMcpServer } from "./mcp.js";
+import { ICON_SVG } from "./icon.js";
 import { openApiSpec } from "./openapi.js";
 
 export interface ServeOptions {
@@ -44,6 +45,10 @@ export function serve(sp: Seekpack, opts: ServeOptions = {}): Promise<{ url: str
     try {
       const url = new URL(req.url ?? "/", `http://${req.headers.host ?? host}`);
       if (url.pathname === "/health") return send(res, 200, { ok: true });
+      if (url.pathname === "/favicon.svg" || url.pathname === "/favicon.ico") {
+        res.writeHead(200, { "content-type": "image/svg+xml", "cache-control": "public, max-age=86400" });
+        return res.end(ICON_SVG);
+      }
       if (url.pathname === "/openapi.json") return send(res, 200, openApiSpec(`http://${req.headers.host ?? `${host}:${port}`}`));
       if (token && req.headers.authorization !== `Bearer ${token}`) return send(res, 401, { error: "missing or wrong bearer token" });
 

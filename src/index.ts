@@ -25,4 +25,5 @@ export { extract } from "./extract.js";
 export { revalidatePage } from "./extract/index.js";
 export { parseEvery, runWatchOnce, startWatchLoop } from "./schedule.js";
 export type { WatchRun } from "./schedule.js";
+export { ICON_SVG, ICON_DATA_URI, ICONS } from "./icon.js";
 export type { ExtractField, ExtractParams, ExtractedValue } from "./extract.js";

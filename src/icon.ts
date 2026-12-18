@@ -1,0 +1,5 @@
+export const ICON_SVG = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 512 512\" width=\"512\" height=\"512\">\n  <rect width=\"512\" height=\"512\" rx=\"112\" fill=\"#0F172A\"/>\n  <line x1=\"236\" y1=\"120\" x2=\"236\" y2=\"86\" stroke=\"#F59E0B\" stroke-width=\"18\" stroke-linecap=\"round\"/>\n  <circle cx=\"236\" cy=\"78\" r=\"18\" fill=\"#F59E0B\"/>\n  <rect x=\"96\" y=\"120\" width=\"280\" height=\"230\" rx=\"64\" fill=\"#F8FAFC\"/>\n  <rect x=\"72\" y=\"200\" width=\"24\" height=\"70\" rx=\"12\" fill=\"#F8FAFC\"/>\n  <circle cx=\"176\" cy=\"226\" r=\"22\" fill=\"#0F172A\"/>\n  <circle cx=\"292\" cy=\"226\" r=\"52\" fill=\"#FFFFFF\" stroke=\"#F59E0B\" stroke-width=\"22\"/>\n  <circle cx=\"292\" cy=\"226\" r=\"16\" fill=\"#0F172A\"/>\n  <line x1=\"330\" y1=\"264\" x2=\"420\" y2=\"354\" stroke=\"#F59E0B\" stroke-width=\"30\" stroke-linecap=\"round\"/>\n  <rect x=\"166\" y=\"292\" width=\"100\" height=\"18\" rx=\"9\" fill=\"#0F172A\"/>\n</svg>";
+
+export const ICON_DATA_URI = `data:image/svg+xml;base64,${Buffer.from(ICON_SVG).toString("base64")}`;
+
+export const ICONS = [{ src: ICON_DATA_URI, mimeType: "image/svg+xml", sizes: ["any"] }];

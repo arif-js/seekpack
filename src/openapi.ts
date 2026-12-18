@@ -38,7 +38,7 @@ export function openApiSpec(serverUrl?: string): Record<string, unknown> {
   }
   return {
     openapi: "3.1.0",
-    info: { title: "seekpack", version: VERSION, description: "Local search engine for AI agents. The same operations are available as MCP tools at /mcp.", license: { name: "MIT" } },
+    info: { title: "seekpack", version: VERSION, description: "Local search engine for AI agents. The same operations are available as MCP tools at /mcp.", license: { name: "MIT" }, "x-logo": { url: `${serverUrl ?? ""}/favicon.svg`, altText: "seekpack" } },
     servers: serverUrl ? [{ url: serverUrl }] : [],
     components: { securitySchemes: { bearer: { type: "http", scheme: "bearer" } } },
     security: [{}, { bearer: [] }],

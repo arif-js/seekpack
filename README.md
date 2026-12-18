@@ -121,7 +121,7 @@ seekpack doctor
 seekpack serve --port 8790
 ```
 
-`serve` exposes MCP over HTTP at `/mcp` and a JSON API at `/api/search`, `/api/fetch`, `/api/expand`, `/api/research`, `/api/verify`, `/api/extract`, `/api/crawl`, `/api/watch`, `/api/index` and `/api/status`, bound to 127.0.0.1. Set `SEEKPACK_TOKEN` to require a bearer token. The OpenAPI 3.1 spec is at `/openapi.json` (also `seekpack openapi`), so tools that import OpenAPI, like custom GPT actions or agent frameworks, can call seekpack directly. `/api/index` only refreshes the folders in your config; the API cannot index other paths.
+`serve` exposes MCP over HTTP at `/mcp` and a JSON API at `/api/search`, `/api/fetch`, `/api/expand`, `/api/research`, `/api/verify`, `/api/extract`, `/api/crawl`, `/api/watch`, `/api/index` and `/api/status`, bound to 127.0.0.1. Set `SEEKPACK_TOKEN` to require a bearer token. The OpenAPI 3.1 spec is at `/openapi.json` (also `seekpack openapi`), so tools that import OpenAPI, like custom GPT actions or agent frameworks, can call seekpack directly. `/api/index` only refreshes the folders in your config; the API cannot index other paths. The seekpack icon is served at `/favicon.svg` (and `/favicon.ico`) without a token, and the MCP server reports it in its server info, so clients that show server icons display it.
 
 `bench` runs ten built in questions with known answers and prints recall, tokens used, latency, and how often the short answer is given and right, so you can compare backends and settings. Pass a JSON file of `{ "query", "expect": [...] }` cases to use your own.
 
