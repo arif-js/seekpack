@@ -27,6 +27,9 @@ _Last updated: 2026-12-18 by Claude_
 
 ## Next up
 
+- [ ] v5 (0.5.0): answer quality you can measure. Plan: `docs/roadmap/v5.md`.
+- [ ] v6 (0.6.0): one server for a whole team of agents. Plan: `docs/roadmap/v6.md`.
+- [ ] v7 (0.7.0): ready for other people to install. Plan: `docs/roadmap/v7.md`.
 - [ ] Run `seekpack bench` against a live SearXNG to get real recall and short answer numbers.
 
 ## Known issues
@@ -34,6 +37,11 @@ _Last updated: 2026-12-18 by Claude_
 - None recorded yet.
 
 ## Session log
+
+### 2026-12-18 · Claude · Plans for v5, v6 and v7
+- Changed: Added `docs/roadmap/` with an index and one plan per version. Plans only, no feature code. Arif called v4 done at 0.4.0 and paused seekpack work for today.
+- Verified: `npm test` passes; no code changed.
+- Follow ups: start v5 when Arif says so.
 
 ### 2026-12-18 · Claude · Version 0.4.0
 - Changed: Raised the version from 0.3.0 to 0.4.0 on Arif's yes, in `package.json`, `src/version.ts`, the user agent in `src/config.ts`, `python/pyproject.toml` and `python/seekpack/__init__.py`. Not published.
