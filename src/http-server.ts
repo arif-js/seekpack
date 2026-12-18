@@ -51,15 +51,17 @@ export function serve(sp: Seekpack, opts: ServeOptions = {}): Promise<{ url: str
         return;
       }
 
-      const api = url.pathname.match(/^\/api\/(search|fetch|expand|status)$/);
+      const api = url.pathname.match(/^\/api\/(search|fetch|expand|status|research|crawl)$/);
       if (api) {
         const params = req.method === "POST" ? ((await readBody(req)) as Record<string, unknown>) ?? {} : Object.fromEntries(url.searchParams);
-        const op = api[1] as "search" | "fetch" | "expand" | "status";
+        const op = api[1] as "search" | "fetch" | "expand" | "status" | "research" | "crawl";
         const fn = {
           search: () => sp.search(params as never),
           fetch: () => sp.fetch(params as never),
           expand: () => sp.expand(params as never),
           status: () => sp.status(),
+          research: () => sp.research(params as never),
+          crawl: () => sp.crawl(params as never),
         }[op];
         const r = await fn();
         if (url.searchParams.get("format") === "markdown" || params.format === "markdown") {
@@ -69,7 +71,7 @@ export function serve(sp: Seekpack, opts: ServeOptions = {}): Promise<{ url: str
         }
         return send(res, 200, r.data);
       }
-      send(res, 404, { error: "not found. Endpoints: POST /mcp, /api/search, /api/fetch, /api/expand, /api/status, /health" });
+      send(res, 404, { error: "not found. Endpoints: POST /mcp, /api/search, /api/fetch, /api/expand, /api/research, /api/crawl, /api/status, /health" });
     } catch (e) {
       if (!res.headersSent) send(res, 400, { error: (e as Error).message });
     }

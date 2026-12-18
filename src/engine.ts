@@ -2,6 +2,10 @@ import { BackendRunner, createBackends, type FusedHit } from "./backends/index.j
 import { openCache, MemoryCache, type Cache } from "./cache.js";
 import { chunk } from "./chunk.js";
 import { activeProfile, ensureHome, loadConfig, type Config } from "./config.js";
+import { crawl, type CrawlParams } from "./crawl.js";
+import { research, type Llm, type ResearchParams } from "./research.js";
+import { VERSION } from "./version.js";
+import { browserInstalled, renderHtml } from "./extract/browser.js";
 import { fetchPage } from "./extract/index.js";
 import { Http } from "./net/http.js";
 import { packPassages, renderMarkdown } from "./pack.js";
@@ -56,7 +60,7 @@ const MODE = {
   deep: { fetch: 14, perBackend: 15, perSource: 4, neural: true },
 } as const;
 
-const ALL_KINDS: SourceKind[] = ["web", "news", "code", "docs", "papers", "qa", "wiki"];
+const ALL_KINDS: SourceKind[] = ["web", "news", "code", "docs", "papers", "qa", "wiki", "packages"];
 
 export class Seekpack {
   readonly cfg: Config;
@@ -83,7 +87,7 @@ export class Seekpack {
     return this.cachePromise;
   }
 
-  private async neural(mode: Mode): Promise<Neural | null> {
+  async neuralFor(mode: Mode): Promise<Neural | null> {
     if (this.cfg.rerank === "lexical") return null;
     if (!MODE[mode].neural && this.cfg.rerank !== "neural") return null;
     return loadNeural(this.cfg.home);
@@ -96,7 +100,11 @@ export class Seekpack {
     const cache = await this.cache();
     const hit = cache.getPageFresh(urlId(canon), this.cfg.cacheTtl.pageSeconds);
     if (hit) return { page: hit, cached: true };
-    const page = await fetchPage(this.http, canon, signal);
+    const page = await fetchPage(this.http, canon, {
+      signal,
+      preferMarkdown: this.cfg.preferMarkdown,
+      render: this.cfg.browser === "off" ? undefined : (u) => renderHtml(u, { userAgent: this.cfg.userAgent, allowPrivate: this.cfg.allowPrivateNetwork, viaProxy: this.http.viaProxy, timeoutMs: this.cfg.timeoutMs * 2 }),
+    });
     cache.putPage(page);
     return { page, cached: false };
   }
@@ -217,7 +225,7 @@ export class Seekpack {
     }
     for (const c of candidates) c.warning = injectionWarning(c.text);
 
-    const neural = await this.neural(mode);
+    const neural = await this.neuralFor(mode);
     const { ranked, neuralUsed } = await rankPassages(queries.join(" "), candidates, sources, {
       boost: profile.boost,
       neural,
@@ -270,7 +278,7 @@ export class Seekpack {
     if (p.focus) {
       const src = new Map([[page.id, { id: page.id, url: page.url, title: page.title, site: page.site, engines: [], fusedScore: 1, status: "fetched" } as Source]]);
       for (const x of ps) x.warning = injectionWarning(x.text);
-      const { ranked } = await rankPassages(p.focus, ps, src, { neural: await this.neural("balanced") });
+      const { ranked } = await rankPassages(p.focus, ps, src, { neural: await this.neuralFor("balanced") });
       chosen = packPassages(ranked, budget, 999).chosen.sort((a, b) => a.index - b.index);
     } else {
       chosen = [];
@@ -349,13 +357,23 @@ export class Seekpack {
     };
   }
 
+  research(p: ResearchParams, llm?: Llm) {
+    return research(this, p, llm);
+  }
+
+  crawl(p: CrawlParams) {
+    return crawl(this, p);
+  }
+
   async status(): Promise<Result<Record<string, unknown>>> {
     const cache = await this.cache();
     const backends = this.runner.list();
     const installed = await neuralInstalled();
     const st = cache.stats();
+    const browser = this.cfg.browser === "off" ? "off (set in config)" : (await browserInstalled()) ? "headless Chromium for script only pages (playwright installed)" : "off (install playwright for script only pages)";
     const data = {
-      version: "0.1.0",
+      version: VERSION,
+      browser,
       backends,
       ranking: this.cfg.rerank === "lexical" ? "lexical (set in config)" : installed ? "neural models available (download on first use)" : "lexical (install @huggingface/transformers for neural reranking)",
       cache: st,
@@ -365,7 +383,7 @@ export class Seekpack {
     };
     const lines = ["# seekpack status", ""];
     for (const b of backends) lines.push(`- ${b.available ? "✓" : "✗"} ${b.name} (${b.kinds.join(", ")})${b.reason ? `: ${b.reason}` : ""}`);
-    lines.push("", `Ranking: ${data.ranking}`, `Cache: ${st.pages} pages, ${st.searches} searches at ${st.path}`, `Profile: ${this.cfg.profile}`);
+    lines.push("", `Ranking: ${data.ranking}`, `Browser: ${browser}`, `Cache: ${st.pages} pages, ${st.searches} searches at ${st.path}`, `Profile: ${this.cfg.profile}`);
     if (!this.cfg.searxngUrl) lines.push("", "Tip: set SEEKPACK_SEARXNG_URL to your SearXNG instance for the most reliable free web search. Without it, web search uses DuckDuckGo, which can rate limit.");
     return { markdown: lines.join("\n"), data };
   }

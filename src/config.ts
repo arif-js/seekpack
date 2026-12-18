@@ -24,6 +24,10 @@ export interface Config {
   /** "auto" uses local neural models when @huggingface/transformers is installed. */
   rerank: "auto" | "neural" | "lexical";
   respectRobots: boolean;
+  /** "auto" renders script only pages in headless Chromium when playwright is installed. */
+  browser: "auto" | "off";
+  /** Fetch a site's markdown copy of a page when the site publishes llms.txt. */
+  preferMarkdown: boolean;
   allowPrivateNetwork: boolean;
   timeoutMs: number;
   maxPageBytes: number;
@@ -65,7 +69,7 @@ export function loadConfig(overrides: Partial<Config> = {}): Config {
   const env = process.env;
   const cfg: Config = {
     home,
-    userAgent: env.SEEKPACK_USER_AGENT || file.userAgent || "seekpack/0.1 (+https://github.com/arif-js/seekpack)",
+    userAgent: env.SEEKPACK_USER_AGENT || file.userAgent || "seekpack/0.2 (+https://github.com/arif-js/seekpack)",
     searxngUrl: env.SEEKPACK_SEARXNG_URL || env.SEARXNG_URL || file.searxngUrl,
     keys: {
       brave: env.BRAVE_API_KEY || file.keys?.brave,
@@ -79,6 +83,8 @@ export function loadConfig(overrides: Partial<Config> = {}): Config {
     defaultMode: (env.SEEKPACK_MODE as Mode) || file.defaultMode || "balanced",
     rerank: (env.SEEKPACK_RERANK as Config["rerank"]) || file.rerank || "auto",
     respectRobots: file.respectRobots ?? true,
+    browser: (env.SEEKPACK_BROWSER as Config["browser"]) || file.browser || "auto",
+    preferMarkdown: file.preferMarkdown ?? true,
     allowPrivateNetwork: env.SEEKPACK_ALLOW_PRIVATE === "1" || file.allowPrivateNetwork || false,
     timeoutMs: file.timeoutMs ?? 12000,
     maxPageBytes: file.maxPageBytes ?? 5_000_000,
