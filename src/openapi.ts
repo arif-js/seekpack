@@ -8,6 +8,7 @@ const OPS: Record<string, string> = {
   expand: "More text around a passage id, from the cache.",
   research: "Split a question into sub-questions, search each, and return one cited report.",
   verify: "Check one claim and sort the evidence into supports, contradicts and related.",
+  extract: "Pull named fields from pages, each with its quote and source.",
   crawl: "Read many pages of one site.",
   watch: "Report what changed on a page since the last check.",
   index: "Refresh the index of the folders set in localPaths. Folders can only be added in config, not through the API.",

@@ -16,7 +16,7 @@ export interface Config {
   home: string;
   userAgent: string;
   searxngUrl?: string;
-  keys: { brave?: string; tavily?: string; exa?: string; github?: string; jina?: string };
+  keys: { brave?: string; tavily?: string; exa?: string; github?: string; jina?: string; serper?: string };
   /** Backends to leave out, by name. */
   disable: string[];
   defaultBudget: number;
@@ -33,6 +33,10 @@ export interface Config {
   localPaths: string[];
   /** Also index source code files in those folders, not only documents. */
   localCode: boolean;
+  /** How often serve rechecks watched pages, like 30m or 6h. Unset means never. */
+  watchEvery?: string;
+  /** URL that gets a JSON POST when a scheduled watch check finds a change. */
+  watchWebhook?: string;
   timeoutMs: number;
   maxPageBytes: number;
   perHostConcurrency: number;
@@ -81,6 +85,7 @@ export function loadConfig(overrides: Partial<Config> = {}): Config {
       exa: env.EXA_API_KEY || file.keys?.exa,
       github: env.GITHUB_TOKEN || file.keys?.github,
       jina: env.JINA_API_KEY || file.keys?.jina,
+      serper: env.SERPER_API_KEY || file.keys?.serper,
     },
     disable: (env.SEEKPACK_DISABLE?.split(",").map((s) => s.trim()).filter(Boolean)) ?? file.disable ?? [],
     defaultBudget: Number(env.SEEKPACK_BUDGET) || file.defaultBudget || 2000,
@@ -92,6 +97,8 @@ export function loadConfig(overrides: Partial<Config> = {}): Config {
     allowPrivateNetwork: env.SEEKPACK_ALLOW_PRIVATE === "1" || file.allowPrivateNetwork || false,
     localPaths: env.SEEKPACK_LOCAL_PATHS?.split(/[,;]/).map((s) => s.trim()).filter(Boolean) ?? file.localPaths ?? [],
     localCode: env.SEEKPACK_LOCAL_CODE === "1" || file.localCode || false,
+    watchEvery: env.SEEKPACK_WATCH_EVERY || file.watchEvery || undefined,
+    watchWebhook: env.SEEKPACK_WATCH_WEBHOOK || file.watchWebhook || undefined,
     timeoutMs: file.timeoutMs ?? 12000,
     maxPageBytes: file.maxPageBytes ?? 5_000_000,
     perHostConcurrency: file.perHostConcurrency ?? 2,

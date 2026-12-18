@@ -1,5 +1,5 @@
 import type { Seekpack } from "./engine.js";
-import type { Passage, Source, SourceKind, TimeRange } from "./types.js";
+import type { Passage, Source, SourceKind, TimeRange, Progress } from "./types.js";
 import { countTokens } from "./util/tokens.js";
 
 export interface ResearchParams {
@@ -106,7 +106,7 @@ function parseList(text: string): string[] {
   return text.split("\n").map((l) => l.replace(/^\s*(?:[-*]|\d+[.)])\s*/, "").trim()).filter((l) => l.length > 3);
 }
 
-export async function research(sp: Seekpack, p: ResearchParams, llm?: Llm) {
+export async function research(sp: Seekpack, p: ResearchParams, llm?: Llm, progress?: Progress) {
   const started = Date.now();
   const depth = p.depth ?? "standard";
   const budget = Math.max(800, Math.min(p.budget_tokens ?? 4000, 32000));
@@ -138,7 +138,11 @@ export async function research(sp: Seekpack, p: ResearchParams, llm?: Llm) {
   const best = new Map<string, { p: Passage & { range?: [number, number] }; sub: number }>();
   const followUps: Array<{ round: number; sub: number; query: string }> = [];
 
+  let done = 0;
+  let total = subs.length;
+  progress?.(0, total, `Planned ${subs.length} searches`);
   const runRound = async (items: Array<{ q: string; sub: number }>, roundMode: "quick" | "balanced") => {
+    if (done) total += items.length;
     const results = await Promise.all(
       items.map(({ q }) =>
         sp
@@ -157,6 +161,7 @@ export async function research(sp: Seekpack, p: ResearchParams, llm?: Llm) {
             notes.push(`Search "${q}" failed: ${e.message}`);
             return null;
           })
+          .finally(() => progress?.(++done, total, `Searched: ${q}`))
       )
     );
     results.forEach((r, i) => {

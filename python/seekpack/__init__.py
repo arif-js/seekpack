@@ -114,6 +114,9 @@ class Seekpack:
     def verify(self, claim: str, budget_tokens: Optional[int] = None, **kw: Any) -> dict:
         return self._call("verify", {"claim": claim, "budget_tokens": budget_tokens, **kw})
 
+    def extract(self, fields: list, url=None, query: Optional[str] = None, **kw: Any) -> dict:
+        return self._call("extract", {"fields": fields, "url": url, "query": query, **kw})
+
     def watch(self, url: Optional[str] = None, action: Optional[str] = None, focus: Optional[str] = None, **kw: Any) -> dict:
         return self._call("watch", {"url": url, "action": action, "focus": focus, **kw})
 

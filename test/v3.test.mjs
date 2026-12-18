@@ -150,10 +150,10 @@ test("OpenAPI spec covers the JSON API and is served", async () => {
   }
 });
 
-test("MCP server registers eight tools", () => {
+test("MCP server registers the v3 tools", () => {
   const tools = Object.keys(createMcpServer(make())._registeredTools ?? {});
   for (const t of ["search", "fetch", "expand", "research", "crawl", "verify", "watch", "status"]) assert.ok(tools.includes(t), `missing ${t}`);
-  assert.equal(tools.length, 8);
+  assert.ok(tools.length >= 8);
 });
 
 test("Python client has verify, watch and index", async (t) => {

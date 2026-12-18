@@ -177,6 +177,35 @@ export async function fetchPage(http: Http, url: string, opts: FetchOptions | Ab
     }
   }
   if (looksLikeBotWall(page)) throw new HttpError(`${page.site} showed a bot check page instead of content`, 403);
+  if (!page.contentType.includes("rendered")) {
+    const etag = res.headers.get("etag") ?? undefined;
+    const lastModified = res.headers.get("last-modified") ?? undefined;
+    if (etag || lastModified) page.validators = { url: res.url, etag, lastModified };
+  }
+  return page;
+}
+
+/**
+ * Asks the site whether a cached page changed, with If-None-Match and If-Modified-Since.
+ * Returns "unchanged" on 304, a new page on 200, or undefined when the answer needs the full fetch path.
+ */
+export async function revalidatePage(
+  http: Http,
+  url: string,
+  v: { url: string; etag?: string; lastModified?: string },
+  signal?: AbortSignal
+): Promise<"unchanged" | PageDoc | undefined> {
+  const headers: Record<string, string> = {};
+  if (v.etag) headers["if-none-match"] = v.etag;
+  if (v.lastModified) headers["if-modified-since"] = v.lastModified;
+  const res = await http.request(v.url, { headers, signal, checkRobots: true });
+  if (res.status === 304) return "unchanged";
+  if (res.status !== 200) return undefined;
+  const page = await responseToPage(res, url);
+  if (looksLikeBotWall(page) || page.markdown.trim().length < 200) return undefined;
+  const etag = res.headers.get("etag") ?? undefined;
+  const lastModified = res.headers.get("last-modified") ?? undefined;
+  if (etag || lastModified) page.validators = { url: res.url, etag, lastModified };
   return page;
 }
 

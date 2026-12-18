@@ -18,6 +18,7 @@ export interface Cache {
   kvDelete(key: string): void;
   kvList<T>(prefix: string): Array<{ key: string; value: T }>;
   stats(): { pages: number; searches: number; path: string };
+  recentPages(limit: number): Array<{ id: string; url: string; title: string; fetchedAt: string }>;
   clear(): void;
 }
 
@@ -70,6 +71,7 @@ export async function openCache(home: string): Promise<Cache> {
   const getSeen = db.prepare("SELECT passage FROM seen WHERE session = ?");
   const putSeen = db.prepare("INSERT OR IGNORE INTO seen VALUES (?,?,?)");
   const delPage = db.prepare("DELETE FROM pages WHERE id = ?");
+  const recent = db.prepare("SELECT id, url, title, fetched_at FROM pages ORDER BY fetched_ts DESC LIMIT ?");
   const kvGet = db.prepare("SELECT value FROM kv WHERE key = ?");
   const kvPut = db.prepare("INSERT OR REPLACE INTO kv VALUES (?,?)");
   const kvDel = db.prepare("DELETE FROM kv WHERE key = ?");
@@ -130,6 +132,7 @@ export async function openCache(home: string): Promise<Cache> {
     },
     kvList: <T>(prefix: string) =>
       (kvList.all(prefix, prefix + "\uffff") as any[]).map((r) => ({ key: r.key as string, value: JSON.parse(r.value) as T })),
+    recentPages: (limit) => (recent.all(limit) as any[]).map((r) => ({ id: r.id, url: r.url, title: r.title, fetchedAt: r.fetched_at })),
     stats: () => ({
       pages: Number((db.prepare("SELECT count(*) AS n FROM pages").get() as any).n),
       searches: Number((db.prepare("SELECT count(*) AS n FROM searches").get() as any).n),
@@ -202,6 +205,12 @@ export class MemoryCache implements Cache {
   }
   kvList<T>(prefix: string) {
     return [...this.kv.entries()].filter(([k]) => k.startsWith(prefix)).sort(([a], [b]) => a.localeCompare(b)).map(([key, v]) => ({ key, value: JSON.parse(v) as T }));
+  }
+  recentPages(limit: number) {
+    return [...this.pages.values()]
+      .sort((a, b) => b.t - a.t)
+      .slice(0, limit)
+      .map(({ p }) => ({ id: p.id, url: p.url, title: p.title, fetchedAt: p.fetchedAt }));
   }
   stats() {
     return { pages: this.pages.size, searches: this.searches.size, path: "memory" };

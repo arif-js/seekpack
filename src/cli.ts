@@ -6,6 +6,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { Seekpack, type SearchParams } from "./engine.js";
 import { bench, type BenchCase } from "./bench.js";
 import { indexSummary, serve } from "./http-server.js";
+import { parseEvery, startWatchLoop } from "./schedule.js";
 import { openApiSpec } from "./openapi.js";
 import { createMcpServer, VERSION } from "./mcp.js";
 import type { Mode, SourceKind, TimeRange } from "./types.js";
@@ -20,6 +21,8 @@ Usage
   seekpack expand <id>          more text around a passage id
   seekpack research <question>  split into sub-questions, search each, one cited report
   seekpack verify <claim>       check a claim: supports, contradicts, verdict
+  seekpack extract <urls...> -f price,license
+                                pull named fields from pages (or --query to search first)
   seekpack crawl <url>          read a docs site (add --query to search across it)
   seekpack watch [url]          snapshot a page, later show what changed (no url: recheck all)
   seekpack index [folders...]   index your own files for the "local" source
@@ -55,10 +58,17 @@ Research and crawl options
   --whole-site            crawl beyond the start folder
   --rounds <n>            follow up research rounds for thin sub-questions (1 to 3)
 
+Extract options
+  -f, --fields <list>     fields to pull, comma separated
+  --query <text>          search first and extract from the top pages
+  --no-answer             leave the short answer off a search
+
 Watch and index options
   --focus <text>          only watch passages about this topic
   --list                  list watched pages
   --remove                stop watching the url
+  --every <interval>      keep running and recheck all watched pages, like 30m or 6h
+  --webhook <url>         POST changes found by --every to this url
   --code                  also index source code files
 
 Serve options
@@ -67,7 +77,8 @@ Serve options
 Environment
   SEEKPACK_SEARXNG_URL, BRAVE_API_KEY, TAVILY_API_KEY, EXA_API_KEY, GITHUB_TOKEN,
   SEEKPACK_HOME, SEEKPACK_BUDGET, SEEKPACK_MODE, SEEKPACK_RERANK, SEEKPACK_PROFILE, SEEKPACK_TOKEN,
-  SEEKPACK_BROWSER, SEEKPACK_LOCAL_PATHS, SEEKPACK_LOCAL_CODE
+  SEEKPACK_BROWSER, SEEKPACK_LOCAL_PATHS, SEEKPACK_LOCAL_CODE, SERPER_API_KEY, JINA_API_KEY,
+  SEEKPACK_WATCH_EVERY, SEEKPACK_WATCH_WEBHOOK (serve rechecks watched pages on that schedule)
 `;
 
 const list = (s?: string) => (s ? s.split(",").map((x) => x.trim()).filter(Boolean) : undefined);
@@ -103,9 +114,13 @@ async function main(): Promise<void> {
       pages: { type: "string" },
       "whole-site": { type: "boolean" },
       rounds: { type: "string" },
+      fields: { type: "string", short: "f" },
+      "no-answer": { type: "boolean" },
       list: { type: "boolean" },
       remove: { type: "boolean" },
       code: { type: "boolean" },
+      every: { type: "string" },
+      webhook: { type: "string" },
       help: { type: "boolean", short: "h" },
       version: { type: "boolean", short: "v" },
     },
@@ -133,6 +148,14 @@ async function main(): Promise<void> {
       }
       const { url } = await serve(sp, { port: values.port ? Number(values.port) : undefined, host });
       process.stderr.write(`seekpack listening on ${url} (MCP at ${url}/mcp, API at ${url}/api/*, spec at ${url}/openapi.json)\n`);
+      if (sp.cfg.watchEvery) {
+        startWatchLoop(sp, parseEvery(sp.cfg.watchEvery), {
+          webhook: sp.cfg.watchWebhook,
+          onRun: (r) => r.changed.length && process.stderr.write(`watch: ${r.changed.length} of ${r.checked} pages changed\n`),
+          onError: (e) => process.stderr.write(`watch check failed: ${e.message}\n`),
+        });
+        process.stderr.write(`Rechecking watched pages every ${sp.cfg.watchEvery}.\n`);
+      }
       return;
     }
     case "search": {
@@ -152,6 +175,7 @@ async function main(): Promise<void> {
         region: values.region,
         profile: values.profile,
         session_id: values.session,
+        answer: values["no-answer"] ? false : undefined,
         fetch: values.snippets ? false : undefined,
         offline: values.offline,
       };
@@ -190,7 +214,34 @@ async function main(): Promise<void> {
         exclude_domains: list(values.exclude),
       }));
     }
+    case "extract": {
+      const fields = list(values.fields);
+      if (!fields?.length) throw new Error("give fields with -f, for example: seekpack extract https://example.com/pricing -f \"price,free tier\"");
+      return out(await new Seekpack().extract({
+        fields,
+        url: rest.length ? rest : undefined,
+        query: values.query,
+        sources: list(values.sources) as SourceKind[] | undefined,
+        max_pages: values.pages ? Number(values.pages) : undefined,
+        budget_tokens: budget,
+      }));
+    }
     case "watch": {
+      if (values.every) {
+        const sp = new Seekpack();
+        const ms = parseEvery(values.every);
+        const webhook = values.webhook ?? sp.cfg.watchWebhook;
+        process.stderr.write(`Rechecking watched pages every ${values.every}${webhook ? `, posting changes to the webhook` : ""}. Press Ctrl+C to stop.\n`);
+        startWatchLoop(sp, ms, {
+          webhook,
+          onRun: (r) => {
+            process.stderr.write(`${r.at.slice(0, 16).replace("T", " ")} UTC: checked ${r.checked}, ${r.changed.length} changed${r.webhook ? `, webhook ${r.webhook.ok ? "ok" : `failed (${r.webhook.error ?? r.webhook.status})`}` : ""}\n`);
+            if (r.changed.length) process.stdout.write(r.markdown + "\n\n");
+          },
+          onError: (e) => process.stderr.write(`watch check failed: ${e.message}\n`),
+        });
+        await new Promise(() => {});
+      }
       const action = values.list ? "list" : values.remove ? "remove" : "check";
       return out(await new Seekpack().watch({ url: rest[0], action, focus: values.focus, budget_tokens: budget }));
     }
@@ -215,11 +266,11 @@ async function main(): Promise<void> {
         cases,
         budget,
         mode: values.mode as Mode | undefined,
-        onRow: (row) => process.stderr.write(`${row.error ? "✗" : row.recall === 1 ? "✓" : "~"} ${(row.recall * 100).toFixed(0).padStart(3)}%  ${String(row.ms).padStart(6)} ms  ${String(row.tokens).padStart(5)} tok  ${row.query}${row.error ? `  (${row.error})` : row.missing.length ? `  missing: ${row.missing.join(", ")}` : ""}\n`),
+        onRow: (row) => process.stderr.write(`${row.error ? "✗" : row.recall === 1 ? "✓" : "~"} ${(row.recall * 100).toFixed(0).padStart(3)}%  ${String(row.ms).padStart(6)} ms  ${String(row.tokens).padStart(5)} tok  ${row.answer_hit === null ? "  " : row.answer_hit ? "A" : "a"}  ${row.query}${row.error ? `  (${row.error})` : row.missing.length ? `  missing: ${row.missing.join(", ")}` : ""}\n`),
       });
       if (values.json) return out({ markdown: "", data: r });
       const s = r.summary;
-      process.stdout.write(`\nrecall ${(s.recall * 100).toFixed(1)}%  ·  avg ${s.avg_tokens} tokens  ·  p50 ${s.p50_ms} ms  ·  p90 ${s.p90_ms} ms  ·  ${s.errors} errors over ${s.cases} cases\n`);
+      process.stdout.write(`\nrecall ${(s.recall * 100).toFixed(1)}%  ·  avg ${s.avg_tokens} tokens  ·  p50 ${s.p50_ms} ms  ·  p90 ${s.p90_ms} ms  ·  ${s.errors} errors over ${s.cases} cases\nshort answer given ${(s.answer_rate * 100).toFixed(0)}% of the time, right ${(s.answer_precision * 100).toFixed(0)}% of those\n`);
       return;
     }
     case "status":

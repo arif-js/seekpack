@@ -61,10 +61,10 @@ export function serve(sp: Seekpack, opts: ServeOptions = {}): Promise<{ url: str
         return;
       }
 
-      const api = url.pathname.match(/^\/api\/(search|fetch|expand|status|research|crawl|verify|watch|index)$/);
+      const api = url.pathname.match(/^\/api\/(search|fetch|expand|status|research|crawl|verify|extract|watch|index)$/);
       if (api) {
         const params = req.method === "POST" ? ((await readBody(req)) as Record<string, unknown>) ?? {} : Object.fromEntries(url.searchParams);
-        const op = api[1] as "search" | "fetch" | "expand" | "status" | "research" | "crawl" | "verify" | "watch" | "index";
+        const op = api[1] as "search" | "fetch" | "expand" | "status" | "research" | "crawl" | "verify" | "extract" | "watch" | "index";
         const fn = {
           search: () => sp.search(params as never),
           fetch: () => sp.fetch(params as never),
@@ -73,6 +73,7 @@ export function serve(sp: Seekpack, opts: ServeOptions = {}): Promise<{ url: str
           research: () => sp.research(params as never),
           crawl: () => sp.crawl(params as never),
           verify: () => sp.verify(params as never),
+          extract: () => sp.extract(params as never),
           watch: () => sp.watch(params as never),
           index: async () => {
             const r = await sp.indexLocal({ force: true });
@@ -88,7 +89,7 @@ export function serve(sp: Seekpack, opts: ServeOptions = {}): Promise<{ url: str
         }
         return send(res, 200, r.data);
       }
-      send(res, 404, { error: "not found. Endpoints: POST /mcp, /api/search, /api/fetch, /api/expand, /api/research, /api/verify, /api/crawl, /api/watch, /api/index, /api/status, GET /openapi.json, /health" });
+      send(res, 404, { error: "not found. Endpoints: POST /mcp, /api/search, /api/fetch, /api/expand, /api/research, /api/verify, /api/extract, /api/crawl, /api/watch, /api/index, /api/status, GET /openapi.json, /health" });
     } catch (e) {
       if (!res.headersSent) send(res, 400, { error: (e as Error).message });
     }
