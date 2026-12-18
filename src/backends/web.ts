@@ -21,7 +21,7 @@ export function searxng(http: Http, cfg: Config): Backend {
         time_range: q.timeRange,
         categories: SEARX_CATEGORY[q.kind] ?? "general",
       });
-      const res = await http.request(url, { accept: "application/json", signal, maxBytes: 3_000_000 });
+      const res = await http.request(url, { accept: "application/json", signal, maxBytes: 3_000_000, allowPrivate: true });
       if (!res.contentType.includes("json")) throw new Error("SearXNG did not return JSON. Turn on the json format under search.formats in settings.yml");
       const data = res.json<{ results?: Array<{ url: string; title: string; content?: string; publishedDate?: string; engines?: string[] }> }>();
       return (data.results ?? []).slice(0, q.limit).map((r, i) => ({

@@ -10,7 +10,7 @@ import { shortAnswer, splitSentences } from "../dist/answer.js";
 import { createMcpServer } from "../dist/mcp.js";
 import { parseEvery, runWatchOnce, startWatchLoop } from "../dist/schedule.js";
 import { bench } from "../dist/bench.js";
-import { serper, jina } from "../dist/backends/web.js";
+import { serper, jina, searxng } from "../dist/backends/web.js";
 import { Http } from "../dist/net/http.js";
 import { loadConfig } from "../dist/config.js";
 
@@ -150,6 +150,25 @@ test("Serper and Jina backends parse their responses", async () => {
   assert.ok(j[0].content.length > 200);
   const noKeys = loadConfig({ home: cfg.home, keys: {} });
   assert.match(serper(http, noKeys).unavailable(), /SERPER_API_KEY/);
+});
+
+test("SearXNG can use a private configured URL without opening page fetches", async () => {
+  const cfg = loadConfig({
+    home: mkdtempSync(join(tmpdir(), "seekpack-v4-")),
+    searxngUrl: "http://searxng:8080",
+    allowPrivateNetwork: false,
+    perHostDelayMs: 0,
+  });
+  const fetchImpl = async (input) => {
+    assert.equal(new URL(String(input)).hostname, "searxng");
+    return new Response(JSON.stringify({ results: [{ url: "https://a.test/x", title: "A", content: "answer" }] }), {
+      headers: { "content-type": "application/json" },
+    });
+  };
+  const http = new Http(cfg, fetchImpl);
+  const hits = await searxng(http, cfg).search({ query: "x", kind: "web", limit: 5 });
+  assert.equal(hits[0].url, "https://a.test/x");
+  await assert.rejects(() => http.request("http://127.0.0.1:8080"), /Private network address refused/);
 });
 
 test("MCP server registers extract and exposes cached pages as resources", async () => {

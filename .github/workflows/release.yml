@@ -1,0 +1,58 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  id-token: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+          registry-url: https://registry.npmjs.org
+
+      - name: Check version sync
+        id: meta
+        run: |
+          pkg_version="$(node -p "require('./package.json').version")"
+          if [ "${GITHUB_REF_TYPE}" = "tag" ] && [ "v${pkg_version}" != "${GITHUB_REF_NAME}" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} must match package.json version v${pkg_version}."
+            exit 1
+          fi
+          echo "version=${pkg_version}" >> "$GITHUB_OUTPUT"
+          echo "tag=v${pkg_version}" >> "$GITHUB_OUTPUT"
+
+      - run: npm ci
+      - run: npm test
+      - run: npm pack --dry-run
+
+      - name: Publish to npm via OIDC Trusted Publishing
+        run: |
+          version="${{ steps.meta.outputs.version }}"
+          if npm view "seekpack@${version}" version >/dev/null 2>&1; then
+            echo "seekpack@${version} is already on npm; skipping npm publish."
+          else
+            npm install -g npm@^11.5.1
+            npm --version
+            npm publish --provenance --access public
+          fi
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="${{ steps.meta.outputs.tag }}"
+          version="${{ steps.meta.outputs.version }}"
+          tarball="$(npm pack --silent)"
+          gh release view "$tag" >/dev/null 2>&1 \
+            || gh release create "$tag" --title "seekpack $tag" --generate-notes
+          gh release upload "$tag" "$tarball" --clobber
