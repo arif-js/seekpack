@@ -40,6 +40,7 @@ npm test
 - `scripts/`: build and release helper scripts.
 - `docker/`: SearXNG configuration for the Docker stack.
 - `docs/roadmap/`: plans for upcoming versions (v5, v6, v7).
+- `assets/`: the seekpack icon (SVG source plus PNG exports).
 
 ## 5. Non negotiable rules
 

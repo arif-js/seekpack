@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/icon.svg" alt="seekpack icon" width="128" height="128"></p>
+
 # seekpack
 
 A local search engine for AI agents. One MCP tool call searches the web, docs, code, package registries and your own folders, reads the pages, ranks the passages and hands back an **evidence pack**: the best quotes, with citations, trimmed to the token budget you ask for. Every search opens with a one sentence short answer quoted from the best source. Bigger questions go to `research`, which splits them into sub questions and returns one merged pack, `extract` pulls named fields out of pages, `crawl` reads a whole docs site, `verify` checks a claim against sources, and `watch` tells you what changed on a page.
