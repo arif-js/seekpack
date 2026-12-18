@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "seekpack"
-version = "0.2.0"
+version = "0.3.0"
 description = "Python client for seekpack, a local search engine for AI agents"
 readme = "README.md"
 license = "MIT"

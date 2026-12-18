@@ -1,7 +1,9 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import type { Seekpack } from "./engine.js";
+import type { IndexReport } from "./local.js";
 import { createMcpServer } from "./mcp.js";
+import { openApiSpec } from "./openapi.js";
 
 export interface ServeOptions {
   host?: string;
@@ -26,6 +28,13 @@ function send(res: ServerResponse, status: number, body: unknown): void {
   res.end(JSON.stringify(body));
 }
 
+export function indexSummary(r: IndexReport): string {
+  return [
+    `Indexed ${r.roots.join(", ")} in ${(r.ms / 1000).toFixed(1)} s: ${r.scanned} files seen, ${r.added} added, ${r.updated} updated, ${r.removed} removed, ${r.skipped} skipped (too big or empty).`,
+    ...r.errors.slice(0, 10).map((e) => `- ${e}`),
+  ].join("\n");
+}
+
 export function serve(sp: Seekpack, opts: ServeOptions = {}): Promise<{ url: string; close: () => Promise<void> }> {
   const host = opts.host ?? "127.0.0.1";
   const port = opts.port ?? 8790;
@@ -35,6 +44,7 @@ export function serve(sp: Seekpack, opts: ServeOptions = {}): Promise<{ url: str
     try {
       const url = new URL(req.url ?? "/", `http://${req.headers.host ?? host}`);
       if (url.pathname === "/health") return send(res, 200, { ok: true });
+      if (url.pathname === "/openapi.json") return send(res, 200, openApiSpec(`http://${req.headers.host ?? `${host}:${port}`}`));
       if (token && req.headers.authorization !== `Bearer ${token}`) return send(res, 401, { error: "missing or wrong bearer token" });
 
       if (url.pathname === "/mcp") {
@@ -51,10 +61,10 @@ export function serve(sp: Seekpack, opts: ServeOptions = {}): Promise<{ url: str
         return;
       }
 
-      const api = url.pathname.match(/^\/api\/(search|fetch|expand|status|research|crawl)$/);
+      const api = url.pathname.match(/^\/api\/(search|fetch|expand|status|research|crawl|verify|watch|index)$/);
       if (api) {
         const params = req.method === "POST" ? ((await readBody(req)) as Record<string, unknown>) ?? {} : Object.fromEntries(url.searchParams);
-        const op = api[1] as "search" | "fetch" | "expand" | "status" | "research" | "crawl";
+        const op = api[1] as "search" | "fetch" | "expand" | "status" | "research" | "crawl" | "verify" | "watch" | "index";
         const fn = {
           search: () => sp.search(params as never),
           fetch: () => sp.fetch(params as never),
@@ -62,6 +72,13 @@ export function serve(sp: Seekpack, opts: ServeOptions = {}): Promise<{ url: str
           status: () => sp.status(),
           research: () => sp.research(params as never),
           crawl: () => sp.crawl(params as never),
+          verify: () => sp.verify(params as never),
+          watch: () => sp.watch(params as never),
+          index: async () => {
+            const r = await sp.indexLocal({ force: true });
+            if (!r) throw new Error("No folders to index. Set localPaths in config or SEEKPACK_LOCAL_PATHS.");
+            return { markdown: indexSummary(r), data: r };
+          },
         }[op];
         const r = await fn();
         if (url.searchParams.get("format") === "markdown" || params.format === "markdown") {
@@ -71,7 +88,7 @@ export function serve(sp: Seekpack, opts: ServeOptions = {}): Promise<{ url: str
         }
         return send(res, 200, r.data);
       }
-      send(res, 404, { error: "not found. Endpoints: POST /mcp, /api/search, /api/fetch, /api/expand, /api/research, /api/crawl, /api/status, /health" });
+      send(res, 404, { error: "not found. Endpoints: POST /mcp, /api/search, /api/fetch, /api/expand, /api/research, /api/verify, /api/crawl, /api/watch, /api/index, /api/status, GET /openapi.json, /health" });
     } catch (e) {
       if (!res.headersSent) send(res, 400, { error: (e as Error).message });
     }

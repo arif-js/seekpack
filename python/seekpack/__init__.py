@@ -13,7 +13,7 @@ import urllib.request
 from typing import Any, Optional
 
 __all__ = ["Seekpack", "SeekpackError"]
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
 
 class SeekpackError(RuntimeError):
@@ -110,6 +110,15 @@ class Seekpack:
 
     def crawl(self, url: str, query: Optional[str] = None, max_pages: Optional[int] = None, **kw: Any) -> dict:
         return self._call("crawl", {"url": url, "query": query, "max_pages": max_pages, **kw})
+
+    def verify(self, claim: str, budget_tokens: Optional[int] = None, **kw: Any) -> dict:
+        return self._call("verify", {"claim": claim, "budget_tokens": budget_tokens, **kw})
+
+    def watch(self, url: Optional[str] = None, action: Optional[str] = None, focus: Optional[str] = None, **kw: Any) -> dict:
+        return self._call("watch", {"url": url, "action": action, "focus": focus, **kw})
+
+    def index(self) -> dict:
+        return self._call("index", {})
 
     def status(self) -> dict:
         return self._call("status", {})

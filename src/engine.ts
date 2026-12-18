@@ -3,6 +3,9 @@ import { openCache, MemoryCache, type Cache } from "./cache.js";
 import { chunk } from "./chunk.js";
 import { activeProfile, ensureHome, loadConfig, type Config } from "./config.js";
 import { crawl, type CrawlParams } from "./crawl.js";
+import { indexLocal, isFileUrl, localFileCount, type IndexReport } from "./local.js";
+import { verify, type VerifyParams } from "./verify.js";
+import { watch, type WatchParams } from "./watch.js";
 import { research, type Llm, type ResearchParams } from "./research.js";
 import { VERSION } from "./version.js";
 import { browserInstalled, renderHtml } from "./extract/browser.js";
@@ -60,13 +63,15 @@ const MODE = {
   deep: { fetch: 14, perBackend: 15, perSource: 4, neural: true },
 } as const;
 
-const ALL_KINDS: SourceKind[] = ["web", "news", "code", "docs", "papers", "qa", "wiki", "packages"];
+const ALL_KINDS: SourceKind[] = ["web", "news", "code", "docs", "papers", "qa", "wiki", "packages", "local"];
 
 export class Seekpack {
   readonly cfg: Config;
   readonly http: Http;
   readonly runner: BackendRunner;
   private cachePromise: Promise<Cache>;
+  private localIndexedAt = 0;
+  private localIndexing?: Promise<IndexReport>;
 
   constructor(cfg: Partial<Config> = {}, deps: { fetch?: typeof globalThis.fetch; cache?: Cache } = {}) {
     this.cfg = loadConfig(cfg);
@@ -93,12 +98,34 @@ export class Seekpack {
     return loadNeural(this.cfg.home);
   }
 
-  /** Get a page from cache or the web. */
-  async page(url: string, signal?: AbortSignal): Promise<{ page: PageDoc; cached: boolean }> {
+  /** Index the configured local folders, at most once a minute unless forced. */
+  async indexLocal(opts: { paths?: string[]; force?: boolean } = {}): Promise<IndexReport | undefined> {
+    const paths = opts.paths ?? this.cfg.localPaths;
+    if (!paths.length) return undefined;
+    if (!opts.force && !opts.paths && Date.now() - this.localIndexedAt < 60_000) return undefined;
+    if (this.localIndexing && !opts.paths) return this.localIndexing;
+    const run = indexLocal(await this.cache(), paths, { code: this.cfg.localCode });
+    if (!opts.paths) this.localIndexing = run;
+    try {
+      const r = await run;
+      if (!opts.paths) this.localIndexedAt = Date.now();
+      return r;
+    } finally {
+      if (!opts.paths) this.localIndexing = undefined;
+    }
+  }
+
+  /** Get a page from cache or the web. `fresh` skips the cache. */
+  async page(url: string, signal?: AbortSignal, opts: { fresh?: boolean } = {}): Promise<{ page: PageDoc; cached: boolean }> {
+    const cache = await this.cache();
+    if (isFileUrl(url)) {
+      const local = cache.getPage(urlId(url));
+      if (!local) throw new Error(`${url} is not in the local index. Add its folder to localPaths and run seekpack index.`);
+      return { page: local, cached: true };
+    }
     const canon = canonicalUrl(url);
     if (!canon) throw new Error(`Not a valid http or https URL: ${url}`);
-    const cache = await this.cache();
-    const hit = cache.getPageFresh(urlId(canon), this.cfg.cacheTtl.pageSeconds);
+    const hit = opts.fresh ? undefined : cache.getPageFresh(urlId(canon), this.cfg.cacheTtl.pageSeconds);
     if (hit) return { page: hit, cached: true };
     const page = await fetchPage(this.http, canon, {
       signal,
@@ -127,19 +154,37 @@ export class Seekpack {
     let hits: FusedHit[] = [];
     let reports: BackendReport[] = [];
 
+    const webKinds = kinds.filter((k) => k !== "local");
+    let localHits: FusedHit[] = [];
+    if (kinds.includes("local")) {
+      if (!this.cfg.localPaths.length && !localFileCount(cache)) {
+        notes.push("The local source has no folders. Set localPaths in config or SEEKPACK_LOCAL_PATHS, or run seekpack index <folder>.");
+      } else {
+        const r = await this.indexLocal().catch((e: Error) => {
+          notes.push(`Local index refresh failed: ${e.message}`);
+          return undefined;
+        });
+        if (r?.errors.length) notes.push(`Local index: ${r.errors.slice(0, 3).join("; ")}`);
+        const t = Date.now();
+        const pages = cache.searchPages(queries.join(" "), m.fetch * 2, "local");
+        localHits = pages.map((pg, i) => ({ url: pg.url, title: pg.title, published: pg.published, engines: ["local"], score: 1 / (60 + i + 1) }));
+        reports.push({ name: "local", ok: true, results: localHits.length, ms: Date.now() - t });
+      }
+    }
+
     if (p.offline) {
-      const pages = cache.searchPages(queries.join(" "), m.fetch * 2);
+      const pages = cache.searchPages(queries.join(" "), m.fetch * 2, "web");
       hits = pages.map((pg, i) => ({ url: pg.url, title: pg.title, published: pg.published, engines: ["cache"], score: 1 / (60 + i + 1) }));
       notes.push("Offline: searched only pages already in the local cache.");
-    } else {
-      const key = keyOf({ v: 1, allQueries, kinds, p: [p.include_domains, p.exclude_domains, p.time_range, p.lang, p.region], n: m.perBackend });
+    } else if (webKinds.length) {
+      const key = keyOf({ v: 1, allQueries, kinds: webKinds, p: [p.include_domains, p.exclude_domains, p.time_range, p.lang, p.region], n: m.perBackend });
       const cached = cache.getSearch<{ hits: FusedHit[]; reports: BackendReport[] }>(key, this.cfg.cacheTtl.searchSeconds);
       if (cached) {
         hits = cached.hits;
-        reports = cached.reports.map((r) => ({ ...r, ms: 0 }));
+        reports.push(...cached.reports.map((r) => ({ ...r, ms: 0 })));
         notes.push("Search results came from the local cache (under an hour old).");
       } else {
-        const res = await this.runner.run(kinds, allQueries, {
+        const res = await this.runner.run(webKinds, allQueries, {
           limit: m.perBackend,
           includeDomains: p.include_domains,
           excludeDomains: p.exclude_domains,
@@ -148,18 +193,20 @@ export class Seekpack {
           region: p.region,
         }, signal);
         hits = res.hits;
-        reports = res.reports;
-        if (hits.length) cache.putSearch(key, { hits, reports });
+        reports.push(...res.reports);
+        if (hits.length) cache.putSearch(key, { hits, reports: res.reports });
       }
     }
+    if (localHits.length) hits = mergeHits(hits, localHits);
 
     const after = p.after ? Date.parse(p.after) : undefined;
     const before = p.before ? Date.parse(p.before) : undefined;
     let undated = 0;
     hits = hits.filter((h) => {
       const site = siteOf(h.url);
-      if (blocked.some((d) => hostMatches(site, d))) return false;
-      if (p.include_domains?.length && !p.include_domains.some((d) => hostMatches(site, d))) return false;
+      const local = isFileUrl(h.url);
+      if (!local && blocked.some((d) => hostMatches(site, d))) return false;
+      if (!local && p.include_domains?.length && !p.include_domains.some((d) => hostMatches(site, d))) return false;
       if (after || before) {
         if (!h.published) {
           undated++;
@@ -181,7 +228,7 @@ export class Seekpack {
     await mapLimit(picked, 6, async (h) => {
       const id = urlId(h.url);
       const src: Source = {
-        id, url: h.url, title: h.title || h.url, site: siteOf(h.url), published: h.published,
+        id, url: h.url, title: h.title || h.url, site: isFileUrl(h.url) ? "local" : siteOf(h.url), published: h.published,
         engines: h.engines, snippet: h.snippet, fusedScore: h.score, status: "snippet",
       };
       sources.set(id, src);
@@ -241,7 +288,7 @@ export class Seekpack {
     if (failed.length) notes.push(`Could not fetch ${failed.length} pages: ${failed.map((s) => `${s.site} (${s.error})`).join("; ")}. Their search snippets were used instead.`);
     const down = reports.filter((r) => !r.ok && !r.skipped);
     if (down.length) notes.push(`Backends that failed: ${down.map((r) => `${r.name} (${r.error})`).join("; ")}.`);
-    if (!hits.length && !p.offline) notes.push(noResultsHint(reports, this.cfg));
+    if (!hits.length && !p.offline && webKinds.length) notes.push(noResultsHint(reports, this.cfg));
 
     const usedSources = [...sources.values()].filter((s) => chosen.some((c) => c.sourceId === s.id));
     const otherSources = [...sources.values()].filter((s) => !usedSources.includes(s));
@@ -365,6 +412,14 @@ export class Seekpack {
     return crawl(this, p);
   }
 
+  verify(p: VerifyParams, llm?: Llm) {
+    return verify(this, p, llm);
+  }
+
+  watch(p: WatchParams) {
+    return watch(this, p);
+  }
+
   async status(): Promise<Result<Record<string, unknown>>> {
     const cache = await this.cache();
     const backends = this.runner.list();
@@ -381,9 +436,11 @@ export class Seekpack {
       profile: this.cfg.profile,
       home: this.cfg.home,
     };
+    const localFiles = localFileCount(cache);
+    Object.assign(data, { local: { paths: this.cfg.localPaths, files: localFiles, code: this.cfg.localCode } });
     const lines = ["# seekpack status", ""];
     for (const b of backends) lines.push(`- ${b.available ? "✓" : "✗"} ${b.name} (${b.kinds.join(", ")})${b.reason ? `: ${b.reason}` : ""}`);
-    lines.push("", `Ranking: ${data.ranking}`, `Browser: ${browser}`, `Cache: ${st.pages} pages, ${st.searches} searches at ${st.path}`, `Profile: ${this.cfg.profile}`);
+    lines.push("", `Ranking: ${data.ranking}`, `Browser: ${browser}`, `Local: ${this.cfg.localPaths.length ? `${localFiles} files from ${this.cfg.localPaths.join(", ")}` : localFiles ? `${localFiles} files indexed` : "no folders (set localPaths to search your own files)"}`, `Cache: ${st.pages} pages, ${st.searches} searches at ${st.path}`, `Profile: ${this.cfg.profile}`);
     if (!this.cfg.searxngUrl) lines.push("", "Tip: set SEEKPACK_SEARXNG_URL to your SearXNG instance for the most reliable free web search. Without it, web search uses DuckDuckGo, which can rate limit.");
     return { markdown: lines.join("\n"), data };
   }
@@ -414,6 +471,7 @@ const PER_ITEM_HOSTS = /(^|\.)(github\.com|gitlab\.com|huggingface\.co|stackover
 
 /** What counts as "the same site" for diversity: on hosts of many independent items (repos, questions, papers), the item itself. */
 export function diversityKey(url: string): string {
+  if (isFileUrl(url)) return url;
   const site = siteOf(url);
   if (!PER_ITEM_HOSTS.test(site)) return site;
   try {
@@ -445,6 +503,22 @@ export function pickDiverse(hits: FusedHit[], n: number): FusedHit[] {
     out.push(h);
   }
   return out;
+}
+
+/** Merge two fused lists with reciprocal rank fusion, so local files and web results interleave fairly. */
+function mergeHits(a: FusedHit[], b: FusedHit[]): FusedHit[] {
+  const out = new Map<string, FusedHit>();
+  for (const list of [a, b]) {
+    list.forEach((h, i) => {
+      const prev = out.get(h.url);
+      const add = 1 / (60 + i + 1);
+      if (prev) {
+        prev.score += add;
+        prev.engines = [...new Set([...prev.engines, ...h.engines])];
+      } else out.set(h.url, { ...h, score: add });
+    });
+  }
+  return [...out.values()].sort((x, y) => y.score - x.score);
 }
 
 async function mapLimit<T>(items: T[], limit: number, fn: (t: T) => Promise<void>): Promise<void> {

@@ -44,7 +44,7 @@ export function rewriteForFetch(url: string): { url: string; accept?: string; ap
   return { url };
 }
 
-async function pdfToMarkdown(body: Buffer): Promise<{ title?: string; markdown: string }> {
+export async function pdfToMarkdown(body: Buffer): Promise<{ title?: string; markdown: string }> {
   const { extractText, getDocumentProxy, getMeta } = await import("unpdf");
   const pdf = await getDocumentProxy(new Uint8Array(body));
   let title: string | undefined;

@@ -146,7 +146,7 @@ test("bench scores recall from the returned passages", async () => {
   assert.equal(r.rows[0].recall, 0.5);
 });
 
-test("MCP server registers six tools", () => {
+test("MCP server registers the v2 tools", () => {
   const tools = Object.keys(createMcpServer(make())._registeredTools ?? {});
   for (const t of ["search", "fetch", "expand", "research", "crawl", "status"]) assert.ok(tools.includes(t), `missing ${t}`);
 });

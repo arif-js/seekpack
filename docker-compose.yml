@@ -1,0 +1,24 @@
+services:
+  searxng:
+    image: searxng/searxng:latest
+    restart: unless-stopped
+    volumes:
+      - ./docker/searxng/settings.yml:/etc/searxng/settings.yml:ro
+    environment:
+      - SEARXNG_BASE_URL=http://searxng:8080/
+
+  seekpack:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      - searxng
+    environment:
+      - SEEKPACK_SEARXNG_URL=http://searxng:8080
+      - SEEKPACK_TOKEN=${SEEKPACK_TOKEN:-}
+    ports:
+      - "127.0.0.1:8790:8790"
+    volumes:
+      - seekpack-data:/data
+
+volumes:
+  seekpack-data:
