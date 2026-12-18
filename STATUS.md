@@ -9,7 +9,7 @@ _Last updated: 2026-12-18 by Claude_
 | Field | Value |
 | :--- | :--- |
 | Stage | WIP |
-| Version | 0.3.0 (source: `package.json`) |
+| Version | 0.4.0 (source: `package.json`) |
 | Branch | main |
 | Lifecycle row | `../../STATUS.md` → seekpack |
 
@@ -23,18 +23,22 @@ _Last updated: 2026-12-18 by Claude_
 
 ## Waiting on Arif
 
-- Whether to bump the package version from 0.3.0 to 0.4.0 for the v4 features (AGENTS.md asks before any version change). Files to change together: `package.json`, `src/version.ts`, the user agent in `src/config.ts`, `python/pyproject.toml` and `python/seekpack/__init__.py`.
+- None.
 
 ## Next up
 
 - [ ] Run `seekpack bench` against a live SearXNG to get real recall and short answer numbers.
-- [ ] Decide on the 0.4.0 version bump (see Waiting on Arif).
 
 ## Known issues
 
 - None recorded yet.
 
 ## Session log
+
+### 2026-12-18 · Claude · Version 0.4.0
+- Changed: Raised the version from 0.3.0 to 0.4.0 on Arif's yes, in `package.json`, `src/version.ts`, the user agent in `src/config.ts`, `python/pyproject.toml` and `python/seekpack/__init__.py`. Not published.
+- Verified: `npm test` passes.
+- Follow ups: update the workspace STATUS.md row for seekpack to 0.4.0 (outside this repo).
 
 ### 2026-12-18 · Claude · seekpack v4
 - Changed: Added `src/answer.ts` (short cited answer at the top of each search, `answer: false` turns it off), `src/extract.ts` and the `extract` tool across MCP, CLI, `/api/extract`, OpenAPI and the Python client, Serper and Jina backends (`SERPER_API_KEY`, `JINA_API_KEY`), ETag and Last-Modified revalidation of stale cached pages, MCP progress for `research` and `crawl`, MCP resources `seekpack://source/{id}` and `seekpack://watches`, `src/schedule.ts` for `seekpack watch --every` and `SEEKPACK_WATCH_EVERY` / `SEEKPACK_WATCH_WEBHOOK` under `serve`, and `answer_hit`, `answer_rate` and `answer_precision` in `bench`. README and Python README updated. Version left at 0.3.0.
