@@ -51,6 +51,7 @@
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.3",
     "@mozilla/readability": "^0.6.0",
+    "htmlparser2": "^10.1.0",
     "linkedom": "^0.18.15",
     "turndown": "^7.2.5",
     "turndown-plugin-gfm": "^1.0.2",

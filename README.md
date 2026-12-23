@@ -33,7 +33,7 @@ Agents waste most of their context on search. A typical loop is search, open fiv
 - **Clean text.** Readability extraction to markdown, code blocks and tables kept whole, PDFs read page by page, GitHub files and READMEs fetched raw.
 - **Good ranking without a GPU.** BM25 plus question coverage, title match, source quality, freshness and engine agreement. Install `@huggingface/transformers` and it adds a local embedding model and a cross encoder reranker (about 50 MB, CPU).
 - **Follow up searches skip repeats.** Pass the same `session_id` and passages you already have are left out.
-- **Safe by default.** Refuses private network addresses and local hosts, follows robots.txt, rate limits per host, caps page size, strips hidden text, flags passages that look like instructions to an AI, and detects bot check pages instead of returning them as content.
+- **Safe by default.** Refuses private network addresses and local hosts, follows robots.txt, rate limits per host, caps page size and HTML nesting, strips hidden text, flags passages that look like instructions to an AI, and detects bot check pages instead of returning them as content.
 
 ## Install
 

@@ -3,6 +3,7 @@ import { parseHTML } from "linkedom";
 import TurndownService from "turndown";
 import { gfm } from "turndown-plugin-gfm";
 import { parseDate } from "../util/text.js";
+import { assertHtmlLimits, capWhitespace } from "./limits.js";
 
 export interface Extracted {
   title: string;
@@ -57,6 +58,20 @@ function td(): TurndownService {
   return t;
 }
 
+/** Caps whitespace after parsing, so runs written as entities are covered too. */
+function capTextNodes(doc: Document): void {
+  // The tokenizer emits every entity as its own text node; merge them or a run stays invisible.
+  doc.normalize();
+  const walker = doc.createTreeWalker(doc, 4 /* NodeFilter.SHOW_TEXT */);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    const text = n.nodeValue ?? "";
+    if (text.length >= 400) {
+      const capped = capWhitespace(text);
+      if (capped !== text) n.nodeValue = capped;
+    }
+  }
+}
+
 export function htmlToMarkdown(html: string): string {
   return tidy(td().turndown(html));
 }
@@ -70,8 +85,10 @@ function tidy(md: string): string {
 }
 
 export function extractHtml(html: string, url: string): Extracted {
+  assertHtmlLimits(html);
   const { document } = parseHTML(html);
   const doc = document as unknown as Document;
+  capTextNodes(doc);
   const title =
     meta(doc, 'meta[property="og:title"]') || doc.querySelector("title")?.textContent?.trim() || doc.querySelector("h1")?.textContent?.trim() || url;
   const published = parseDate(
