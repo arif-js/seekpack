@@ -4,6 +4,8 @@ import { chunk, toBlocks } from "../dist/chunk.js";
 import { bm25, coverage } from "../dist/rank/bm25.js";
 import { packPassages, renderMarkdown } from "../dist/pack.js";
 import { extractHtml } from "../dist/extract/html.js";
+import { HtmlLimitError } from "../dist/extract/limits.js";
+import { parseLinks } from "../dist/crawl.js";
 import { parseDuckDuckGo } from "../dist/backends/web.js";
 import { parseArxiv } from "../dist/backends/sources.js";
 import { fuse } from "../dist/backends/index.js";
@@ -178,4 +180,25 @@ test("query expansion and diverse picking", () => {
   const repos = ["a/x", "b/y", "c/z"].map((p) => ({ url: `https://github.com/${p}`, title: p, engines: ["github"], score: 1 }));
   assert.equal(pickDiverse(repos, 3).length, 3);
   assert.notEqual(diversityKey("https://github.com/a/x/issues"), diversityKey("https://github.com/b/y"));
+});
+
+// Each of these hung the process before the limits existed, so the timeout is the assertion.
+test("hostile markup is refused or handled quickly", { timeout: 30_000 }, () => {
+  const url = "https://example.com/a";
+  const page = (body) => extractHtml(`<html><head><title>T</title></head><body>${body}</body></html>`, url);
+  for (const tag of ["div", "span", "code", "nav", "blockquote", "ul><li", "table><td"]) {
+    assert.throws(() => page(`<${tag}>`.repeat(100_000)), HtmlLimitError, tag);
+    assert.throws(() => parseLinks(`<${tag}>`.repeat(100_000), url), HtmlLimitError, tag);
+  }
+  assert.throws(() => page("<br>".repeat(300_001)), HtmlLimitError);
+  for (const space of [" ", "\n", "\u00a0", "&nbsp;", " \n"]) {
+    const md = page(`<pre>start${space.repeat(200_000)}end</pre>`).markdown;
+    assert.match(md, /start\s+end/);
+  }
+});
+
+test("nesting that real pages use is still read", () => {
+  const md = extractHtml(`<html><body>${"<div>".repeat(150)}<p>Deep text</p><ul><li>One<ul><li>Two</li></ul></li></ul>${"</div>".repeat(150)}</body></html>`, "https://example.com/a").markdown;
+  assert.match(md, /Deep text/);
+  assert.match(md, /Two/);
 });

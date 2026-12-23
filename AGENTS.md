@@ -45,7 +45,7 @@ npm test
 ## 5. Non negotiable rules
 
 - Keep private network and local-host requests blocked by the existing network guard.
-- Preserve robots.txt checks, rate limits, page-size limits and hidden-text stripping.
+- Preserve robots.txt checks, rate limits, page-size limits, HTML nesting limits (`src/extract/limits.ts`) and hidden-text stripping.
 - Do not commit secrets, API keys or personal configuration.
 - Ask Arif before changing the package version or publishing the package.
 

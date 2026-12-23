@@ -2,7 +2,7 @@
 
 > Working state for agents. Read at the start of every session, update before you finish (see the session protocol in `../../../../AGENTS.md`). Lifecycle and deployment facts live in `../../../STATUS.md`, row **seekpack**. Durable rules live in `AGENTS.md`.
 
-_Last updated: 2026-12-18 by Copilot_
+_Last updated: 2026-12-23 by Claude (Claude Code)_
 
 ## Snapshot
 
@@ -37,6 +37,11 @@ _Last updated: 2026-12-18 by Copilot_
 - None recorded yet.
 
 ## Session log
+
+### 2026-12-23 · Claude (Claude Code) · HTML nesting limits
+- Changed: new `src/extract/limits.ts` refuses pages over 256 levels deep, 32 nested lists or quotes, or 300,000 elements before a DOM is built, and caps very long whitespace runs. Used by page extraction and crawl links. `htmlparser2` is now a direct dependency (same copy linkedom uses). Added `.github/dependabot.yml`.
+- Verified: `npm test` (57/57). Output is identical to 0.4.0 on 25 HTML files, 12 of them real docs pages.
+- Follow ups: release when Arif approves. `npm audit` still lists `domutils` through `htmlparser2` 10; the affected functions are not called here. It clears when linkedom moves to `htmlparser2` 12.
 
 ### 2026-12-18 · Copilot · Graduate seekpack to LIVE
 - Changed: Moved seekpack from `WIP/` to `LIVE/mcp-cli/`, marked it Live (Pre-release), and updated lifecycle records for npm `v0.4.0`.
