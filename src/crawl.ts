@@ -1,4 +1,5 @@
 import { parseHTML } from "linkedom";
+import { assertHtmlLimits, HtmlLimitError } from "./extract/limits.js";
 import { chunk } from "./chunk.js";
 import type { Seekpack } from "./engine.js";
 import { hasLlmsTxt } from "./extract/index.js";
@@ -38,6 +39,7 @@ export function parseSitemap(xml: string): { pages: string[]; sitemaps: string[]
 }
 
 export function parseLinks(html: string, base: string): Array<{ url: string; text: string }> {
+  assertHtmlLimits(html);
   const { document } = parseHTML(html);
   const out: Array<{ url: string; text: string }> = [];
   for (const a of document.querySelectorAll("a[href]")) {
@@ -132,7 +134,14 @@ export async function crawl(sp: Seekpack, p: CrawlParams, progress?: Progress) {
       for (const b of batch) {
         const raw = await sp.http.request(b.url, { accept: "text/html", signal, checkRobots: true }).catch(() => null);
         if (!raw || !raw.contentType.includes("html")) continue;
-        const links = parseLinks(raw.text(), raw.url).filter((l) => inScope(l.url));
+        let links: Array<{ url: string; text: string }>;
+        try {
+          links = parseLinks(raw.text(), raw.url).filter((l) => inScope(l.url));
+        } catch (e) {
+          // Reading the page above already failed and left a note.
+          if (e instanceof HtmlLimitError) continue;
+          throw e;
+        }
         queue.push(...links.sort((a, c) => linkScore(c) - linkScore(a)));
       }
     }
