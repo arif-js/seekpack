@@ -13,7 +13,7 @@ import urllib.request
 from typing import Any, Optional
 
 __all__ = ["Seekpack", "SeekpackError"]
-__version__ = "0.4.0"
+__version__ = "0.4.1"
 
 
 class SeekpackError(RuntimeError):

@@ -1,6 +1,6 @@
 {
   "name": "seekpack",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Local search engine for AI agents: an MCP server that searches, researches and crawls, returning cited, token budgeted evidence packs from the web, docs, code and package registries.",
   "type": "module",
   "bin": {
