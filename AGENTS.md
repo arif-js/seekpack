@@ -63,6 +63,7 @@ npm test
 - GitHub Actions owns npm publishing. Push a matching `vX.Y.Z` tag to trigger `.github/workflows/release.yml`.
 - The release workflow uses npm OIDC Trusted Publishing with Node 24 and npm 11.5.1 or newer. It does not use an npm token.
 - Publishing is not part of ordinary development. Ask the maintainer before changing the version or publishing.
+- After every release, check that every public listing shows the same version as npm and tell the maintainer the result.
 
 ## 8. Known gaps and hazards
 
