@@ -1,10 +1,27 @@
-<p align="center"><img src="assets/icon.svg" alt="seekpack icon" width="128" height="128"></p>
+<div align="center">
+
+<img src="assets/icon.svg" alt="seekpack icon" width="128" height="128" />
 
 # seekpack
 
-A local search engine for AI agents. One MCP tool call searches the web, docs, code, package registries and your own folders, reads the pages, ranks the passages and hands back an **evidence pack**: the best quotes, with citations, trimmed to the token budget you ask for. Every search opens with a one sentence short answer quoted from the best source. Bigger questions go to `research`, which splits them into sub questions and returns one merged pack, `extract` pulls named fields out of pages, `crawl` reads a whole docs site, `verify` checks a claim against sources, and `watch` tells you what changed on a page.
+**A local search engine for AI agents, with citations.**
 
-Runs on your machine. No server, no account, no paid API needed. MIT licensed.
+Ask one question and get the best quotes from the web, docs, code, package registries and your own folders, trimmed to your token budget. Runs on your machine, with no account and no paid API.
+
+[![npm](https://img.shields.io/npm/v/seekpack)](https://www.npmjs.com/package/seekpack)
+[![CI](https://github.com/arif-js/seekpack/actions/workflows/ci.yml/badge.svg)](https://github.com/arif-js/seekpack/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![MCP](https://img.shields.io/badge/MCP-server-8A2BE2)](https://modelcontextprotocol.io)
+[![Glama](https://glama.ai/mcp/servers/arif-js/seekpack/badges/score.svg)](https://glama.ai/mcp/servers/arif-js/seekpack)
+[![Node](https://img.shields.io/node/v/seekpack)](https://nodejs.org)
+
+[Why](#why) · [Install](#install) · [Add it to your agent](#add-it-to-your-agent) · [Tools](#tools) · [CLI](#cli) · [Configuration](#configuration) · [How it works](#how-a-search-runs)
+
+</div>
+
+---
+
+One MCP tool call searches the web, docs, code, package registries and your own folders, reads the pages, ranks the passages and hands back an **evidence pack**: the best quotes, with citations, trimmed to the token budget you ask for. Every search opens with a one sentence short answer quoted from the best source. Bigger questions go to `research`, which splits them into sub questions and returns one merged pack, `extract` pulls named fields out of pages, `crawl` reads a whole docs site, `verify` checks a claim against sources, and `watch` tells you what changed on a page.
 
 ```
 seekpack search "how does postgres autovacuum decide when to run" --budget 1500
