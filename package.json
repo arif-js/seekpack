@@ -80,5 +80,10 @@
   "homepage": "https://github.com/arif-js/seekpack#readme",
   "bugs": {
     "url": "https://github.com/arif-js/seekpack/issues"
+  },
+  "overrides": {
+    "linkedom": {
+      "htmlparser2": "$htmlparser2"
+    }
   }
 }
