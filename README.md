@@ -14,6 +14,7 @@ Ask one question and get the best quotes from the web, docs, code, package regis
 [![MCP](https://img.shields.io/badge/MCP-server-8A2BE2)](https://modelcontextprotocol.io)
 [![Glama](https://glama.ai/mcp/servers/arif-js/seekpack/badges/score.svg)](https://glama.ai/mcp/servers/arif-js/seekpack)
 [![Node](https://img.shields.io/node/v/seekpack)](https://nodejs.org)
+[![GitHub stars](https://img.shields.io/github/stars/arif-js/seekpack?style=social)](https://github.com/arif-js/seekpack)
 
 [Why](#why) · [Install](#install) · [Add it to your agent](#add-it-to-your-agent) · [Tools](#tools) · [CLI](#cli) · [Configuration](#configuration) · [How it works](#how-a-search-runs)
 
@@ -238,6 +239,12 @@ with Seekpack.spawn() as sp:
 npm install
 npm test
 ```
+
+## Support
+
+If seekpack helped you, please consider giving it a star on GitHub.
+
+Found a bug or have a suggestion? Open an [issue](https://github.com/arif-js/seekpack/issues).
 
 ## License
 
